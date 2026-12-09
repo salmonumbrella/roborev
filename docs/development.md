@@ -48,6 +48,42 @@ make homebrew VERSION=1.2.3 BINDIR=/path/to/bin
 Other `make` and GoReleaser builds read `Distribution` from the `DISTRIBUTION`
 variable, which is empty by default.
 
+### Container image
+
+Roborev defines its image; the external release process builds and publishes it
+as `ghcr.io/kenn-io/roborev:<version>`. GoReleaser does not build images.
+
+`docker-bake.hcl` declares an `image` target for local builds and `oci-amd64`
+and `oci-arm64` targets that write one OCI archive per platform to
+`OCI_OUTPUT_DIR`. The targets read these variables:
+
+- `VERSION`: the release tag, such as `v1.2.3`, which `roborev version` prints.
+- `OCI_VERSION`: the bare version for the `org.opencontainers.image.version`
+    label.
+- `REVISION` and `BUILD_DATE`: the revision and creation labels.
+- `COMMIT`: accepted for the shared release contract; Roborev does not stamp it.
+
+`docker/release/Dockerfile` builds the web bundle and a static `CGO_ENABLED=0`
+binary from source, with `Distribution` set to `docker` so `roborev update`
+refuses to replace it. It sets no telemetry ingest key, so the image sends no
+telemetry. The runtime image runs `roborev daemon run` directly as UID/GID
+`1000`, with `/data` as `HOME` and `ROBOREV_DATA_DIR`. Runtime setup belongs to
+the configuration file; the image has no entrypoint wrapper or config seed.
+
+Build a local image with:
+
+```bash
+docker buildx bake image --load --set image.tags=roborev:local
+```
+
+The `Container` workflow checks both platform targets with
+`docker buildx bake --print oci`, builds the native image, and checks its
+version, embedded web assets, user, refusal to start a proxy listener without a
+token, token login through the proxy listener, and data kept across a restart.
+It publishes nothing.
+
+See [Container Image](advanced/containers.md) for operator setup.
+
 ## Project Structure
 
 ```

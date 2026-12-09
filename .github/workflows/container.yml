@@ -1,0 +1,159 @@
+name: Container
+
+# Checks the release image definition. The external release process publishes
+# the image; this workflow builds it locally and publishes nothing.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: namespace-profile-linux-1cpu
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      image: ${{ github.event_name != 'pull_request' || steps.filter.outputs.image == 'true' }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Detect image changes
+        if: github.event_name == 'pull_request'
+        id: filter
+        uses: step-security/paths-filter@v4.0.3
+        with:
+          filters: |
+            image:
+              - '*.go'
+              - '**/*.go'
+              - 'go.mod'
+              - 'go.sum'
+              - 'package.json'
+              - 'bun.lock'
+              - 'web/**'
+              - 'packages/**'
+              - 'internal/web/**'
+              - 'docker/**'
+              - 'docker-bake.hcl'
+              - '.dockerignore'
+              - '.github/workflows/container.yml'
+
+  image:
+    needs: changes
+    if: needs.changes.outputs.image == 'true'
+    name: Release image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check release Bake targets
+        env:
+          VERSION: v1.2.3
+          OCI_VERSION: 1.2.3
+          OCI_OUTPUT_DIR: /out
+        run: |
+          docker buildx bake --print oci > bake.json
+          for arch in amd64 arm64; do
+            jq -e --arg arch "$arch" '.target["oci-" + $arch]
+              | .platforms == ["linux/" + $arch]
+              and .dockerfile == "docker/release/Dockerfile"
+              and .args.VERSION == "v1.2.3"
+              and .labels["org.opencontainers.image.version"] == "1.2.3"
+              and .labels["org.opencontainers.image.source"] == "https://github.com/kenn-io/roborev"
+              and .output[0].type == "oci"
+              and .output[0].dest == "/out/" + $arch + ".oci.tar"' bake.json
+          done
+
+      - uses: kenn-io/kit/.github/actions/kit-retry@v0.66.0
+
+      - name: Build the native image
+        run: |
+          kit-retry 3 5 docker buildx bake image --load \
+            --set image.tags=roborev:smoke \
+            --set image.args.VERSION=v0.0.0-smoke
+
+      - name: Check version, web assets, and user
+        run: |
+          docker run --rm roborev:smoke version | grep -F 'v0.0.0-smoke'
+          docker run --rm roborev:smoke verify-web-assets
+          test "$(docker run --rm --entrypoint id roborev:smoke -u)" = 1000
+          test "$(docker run --rm --entrypoint id roborev:smoke -g)" = 1000
+
+      - name: Refuse a proxy listener without a token
+        run: |
+          data="$RUNNER_TEMP/roborev-refuse"
+          mkdir -p "$data"
+          printf '[web]\nlisten = "0.0.0.0:7374"\nproxy_listener = true\n' > "$data/config.toml"
+          sudo chown -R 1000:1000 "$data"
+          if timeout --kill-after=5s 30s docker run --rm -v "$data:/data" roborev:smoke > refuse.log 2>&1; then
+            echo 'A proxy listener without a token must refuse startup' >&2
+            exit 1
+          else
+            status=$?
+            if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
+              echo 'A proxy listener without a token did not refuse startup in time' >&2
+              exit 1
+            fi
+          fi
+          grep -F 'proxy_listener requires' refuse.log
+
+      - name: Serve the browser UI and keep data across a restart
+        run: |
+          trap 'docker logs roborev-smoke || true; docker rm -f roborev-smoke >/dev/null 2>&1 || true' EXIT
+          data="$RUNNER_TEMP/roborev-data"
+          mkdir -p "$data"
+          token="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')"
+          printf '%s\n' "$token" > "$data/web-token"
+          chmod 0400 "$data/web-token"
+          printf '[web]\nlisten = "0.0.0.0:7374"\nproxy_listener = true\nauth_token_file = "/data/web-token"\n' > "$data/config.toml"
+          sudo chown -R 1000:1000 "$data"
+          docker run -d --name roborev-smoke -v "$data:/data" -p 127.0.0.1:17374:7374 roborev:smoke
+
+          wait_ready() {
+            for _ in $(seq 60); do
+              # workflowretry: allow Poll the local daemon for readiness.
+              if curl -fsS http://127.0.0.1:17374/api/ping >/dev/null; then
+                return 0
+              fi
+              sleep 1
+            done
+            echo 'The browser listener did not become ready' >&2
+            return 1
+          }
+          login() {
+            # workflowretry: allow Assert browser login status codes.
+            curl -s -o /dev/null -w '%{http_code}' -X POST \
+              -H 'Host: server.local:3000' -H 'X-Forwarded-For: 192.0.2.10' \
+              -H 'Content-Type: application/json' "$@" \
+              http://127.0.0.1:17374/api/ui/session/login
+          }
+
+          wait_ready
+          # workflowretry: allow Fetch the embedded application shell once.
+          curl -fsS -H 'Host: server.local:3000' -H 'Accept: text/html' http://127.0.0.1:17374/reviews | grep -i '<!doctype html>' >/dev/null
+          # workflowretry: allow Assert that API routes need a browser session.
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: server.local:3000' http://127.0.0.1:17374/api/status)" = 401
+          test "$(login -H 'Origin: http://server.local:3000' --data "{\"token\":\"$token\"}")" = 200
+          test "$(login -H 'Origin: http://attacker.example' --data "{\"token\":\"$token\"}")" = 403
+          test "$(login -H 'Origin: http://server.local:3000' --data '{"token":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}')" = 401
+
+          docker exec roborev-smoke sh -c 'git init -q /data/fixture && git -C /data/fixture -c user.name=smoke -c user.email=smoke@example.invalid commit -q --allow-empty -m fixture && cd /data/fixture && roborev init --no-daemon'
+          docker exec roborev-smoke roborev repo list | grep -F fixture
+          docker restart roborev-smoke
+          wait_ready
+          docker exec roborev-smoke roborev repo list | grep -F fixture

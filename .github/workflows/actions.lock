@@ -22,6 +22,10 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-go@v7.0.0'
         - 'github/codeql-action@v4.39.1'
+    '.github/workflows/container.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'kenn-io/kit@v0.66.0'
+        - 'step-security/paths-filter@v4.0.3'
     '.github/workflows/release-commands.yml':
         - 'actions/checkout@v7.0.1'
         - 'kenn-io/actions@main'

@@ -87,6 +87,8 @@ as raw Markdown at /docs/<page>.md.
   read-only HTTPS access with repository-scoped signing keys
 - [Streaming and daemon API](https://roborev.io/docs/advanced/streaming.md):
   HTTP API and server-sent events
+- [Container image](https://roborev.io/docs/advanced/containers.md): run the
+  daemon and browser UI from the release image behind a reverse proxy
 - [Kata integration](https://roborev.io/docs/integrations/kata.md): explicit
   API connection, task context in prompts, findings filed as kata issues,
   custom rubric archiving, and finding-verification swarms
