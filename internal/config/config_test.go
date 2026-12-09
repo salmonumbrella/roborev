@@ -5417,6 +5417,11 @@ func TestWebConfigNormalization(t *testing.T) {
 		{name: "reject weak remote token", contents: "[web]\nlisten = \"127.0.0.1:7374\"\npublic_origin = \"https://reviews.example.com\"\nauth_token = \"secret\"\n", wantErr: "base64url-encoded 32-byte"},
 		{name: "reject authenticated remote bind", contents: "[web]\nlisten = \"0.0.0.0:7374\"\npublic_origin = \"https://reviews.example.com\"\nauth_token = \"" + strongToken + "\"\n", wantErr: "loopback"},
 		{name: "reject empty origin hostname", contents: "[web]\npublic_origin = \"https://:443\"\nauth_token = \"" + strongToken + "\"\n", wantErr: "origin"},
+		{name: "proxy listener with token", contents: "[web]\nlisten = \"0.0.0.0:7374\"\nproxy_listener = true\nauth_token = \"" + strongToken + "\"\n"},
+		{name: "proxy listener with shared key", contents: "auth_key = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n[web]\nlisten = \"0.0.0.0:7374\"\nproxy_listener = true\n"},
+		{name: "proxy listener with HTTP public origin", contents: "[web]\nlisten = \"0.0.0.0:7374\"\nproxy_listener = true\npublic_origin = \"http://reviews.example.com:3000\"\nauth_token = \"" + strongToken + "\"\n", wantOrigin: "http://reviews.example.com:3000"},
+		{name: "reject proxy listener without authentication", contents: "[web]\nlisten = \"0.0.0.0:7374\"\nproxy_listener = true\n", wantErr: "proxy_listener requires auth_token"},
+		{name: "reject proxy listener with proxy auth mode", contents: "[web]\nlisten = \"0.0.0.0:7374\"\nproxy_listener = true\npublic_origin = \"https://reviews.example.com\"\nauth_mode = \"proxy\"\n", wantErr: "token authentication"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

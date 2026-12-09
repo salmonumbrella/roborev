@@ -186,7 +186,8 @@ type TUIConfig struct {
 
 type WebConfig struct {
 	Enabled       bool   `toml:"enabled" comment:"Serve the browser application on a separate listener."`
-	Listen        string `toml:"listen" comment:"Loopback browser listener address. Port 0 selects an ephemeral port."`
+	Listen        string `toml:"listen" comment:"Browser listener address, loopback unless proxy_listener is set. Port 0 selects an ephemeral port."`
+	ProxyListener bool   `toml:"proxy_listener" comment:"Allow a non-loopback listener for a trusted plain-HTTP reverse proxy. Requires a browser token or auth_key."`
 	PublicOrigin  string `toml:"public_origin" comment:"Exact HTTPS browser origin used by a reverse proxy."`
 	BasePath      string `toml:"base_path" comment:"Optional browser routing prefix; not a same-origin security boundary."`
 	AuthMode      string `toml:"auth_mode" comment:"Browser admission mode. Set proxy to trust an external access boundary."`
@@ -1338,9 +1339,8 @@ func normalizeWebConfig(web *WebConfig, authKey string) error {
 	if err != nil {
 		return fmt.Errorf("web listen address: %w", err)
 	}
-	loopback := isLoopbackHost(host)
-	if !loopback {
-		return fmt.Errorf("web listener must use a loopback address")
+	if !isLoopbackHost(host) && !web.ProxyListener {
+		return fmt.Errorf("web listener must use a loopback address unless proxy_listener is set")
 	}
 
 	if web.BasePath != "" {
@@ -1356,16 +1356,22 @@ func normalizeWebConfig(web *WebConfig, authKey string) error {
 	if web.AuthMode == WebAuthModeProxy && (web.AuthToken != "" || web.AuthTokenFile != "") {
 		return fmt.Errorf("web proxy auth mode must not configure auth_token or auth_token_file")
 	}
+	if web.ProxyListener && web.AuthMode == WebAuthModeProxy {
+		return fmt.Errorf("web proxy_listener requires token authentication, not proxy auth mode")
+	}
 	resolvedToken, err := web.ResolveAuthToken()
 	if err != nil {
 		return err
+	}
+	if web.ProxyListener && resolvedToken == "" && authKey == "" {
+		return fmt.Errorf("web proxy_listener requires auth_token, auth_token_file, or auth_key")
 	}
 
 	if web.AuthMode == WebAuthModeProxy && web.PublicOrigin == "" {
 		return fmt.Errorf("web proxy auth mode requires a public origin")
 	}
 	if web.PublicOrigin != "" {
-		origin, err := normalizeWebOrigin(web.PublicOrigin)
+		origin, err := normalizeWebOrigin(web.PublicOrigin, web.ProxyListener)
 		if err != nil {
 			return err
 		}
@@ -1466,7 +1472,9 @@ func ValidateWebAuthToken(token string) error {
 	return nil
 }
 
-func normalizeWebOrigin(raw string) (string, error) {
+// normalizeWebOrigin accepts plain HTTP for a non-loopback origin only when
+// allowRemoteHTTP is set, as it is for a proxy listener.
+func normalizeWebOrigin(raw string, allowRemoteHTTP bool) (string, error) {
 	origin, err := url.Parse(raw)
 	if err != nil || origin.Scheme == "" || origin.Host == "" || origin.User != nil || origin.Path != "" || origin.RawQuery != "" || origin.Fragment != "" {
 		return "", fmt.Errorf("web public origin must be an exact HTTP or HTTPS origin")
@@ -1479,7 +1487,7 @@ func normalizeWebOrigin(raw string) (string, error) {
 	if hostname == "" {
 		return "", fmt.Errorf("web public origin must include a hostname")
 	}
-	if scheme == "http" && !isLoopbackHost(hostname) {
+	if scheme == "http" && !allowRemoteHTTP && !isLoopbackHost(hostname) {
 		return "", fmt.Errorf("web public origin must use HTTPS unless it is loopback")
 	}
 	port := origin.Port()

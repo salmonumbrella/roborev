@@ -60,6 +60,20 @@ func TestBrowserEndpointResolution(t *testing.T) {
 		}
 		require.ErrorContains(t, err, "loopback")
 	})
+
+	t.Run("proxy listener binds a non-loopback address", func(t *testing.T) {
+		endpoint, err := ResolveBrowserEndpoint(t.Context(), config.WebConfig{
+			Enabled: true, Listen: "0.0.0.0:0", ProxyListener: true, AuthToken: testBrowserAuthToken,
+		})
+		require.NoError(t, err)
+		t.Cleanup(func() { require.NoError(t, endpoint.Listener.Close()) })
+		assert.True(t, endpoint.proxyListener)
+		assert.Equal(t, "token", endpoint.authentication)
+		assert.Equal(t, "http://"+endpoint.DialAddress, endpoint.Origin)
+		dialHost, _, err := net.SplitHostPort(endpoint.DialAddress)
+		require.NoError(t, err)
+		assert.True(t, net.ParseIP(dialHost).IsLoopback())
+	})
 }
 
 func TestBrowserDialAddressUsesLoopbackForUnspecifiedBind(t *testing.T) {

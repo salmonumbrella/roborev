@@ -52,6 +52,9 @@ func (s *Server) startBrowserServer(ctx context.Context, web config.WebConfig) (
 	if sharedKey != "" {
 		endpoint.authentication = "token"
 	}
+	if endpoint.proxyListener && endpoint.authentication != "token" {
+		return fail(fmt.Errorf("browser proxy listener requires a browser token or auth_key"))
+	}
 	policy, err := NewBrowserPolicy(endpoint, s.webDevOrigin)
 	if err != nil {
 		return fail(err)

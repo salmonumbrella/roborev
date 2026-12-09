@@ -109,6 +109,48 @@ func TestBrowserServerProxyAuthBootstrapsWithoutToken(t *testing.T) {
 	require.Len(t, response.Cookies(), 1)
 }
 
+func TestBrowserServerProxyListener(t *testing.T) {
+	t.Run("serves a token login on a non-loopback bind", func(t *testing.T) {
+		server, _, _ := newTestServer(t)
+		server.allowWebCompilationStub = true
+		cfg := config.DefaultConfig()
+		cfg.Web.Listen = "0.0.0.0:0"
+		cfg.Web.ProxyListener = true
+		cfg.Web.AuthToken = testBrowserAuthToken
+		runtime, err := server.startBrowserServer(t.Context(), cfg.Web)
+		require.NoError(t, err)
+		require.NotNil(t, runtime)
+		assert.Equal(t, "http://"+runtime.Address, runtime.Origin)
+
+		body, err := json.Marshal(WebLoginRequest{Token: testBrowserAuthToken})
+		require.NoError(t, err)
+		request, err := http.NewRequestWithContext(t.Context(),
+			http.MethodPost, "http://"+runtime.Address+"/api/ui/session/login", bytes.NewReader(body),
+		)
+		require.NoError(t, err)
+		request.Host = "server.local:3000"
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("Origin", "http://server.local:3000")
+		request.Header.Set("X-Forwarded-For", "192.0.2.10")
+		response, err := http.DefaultClient.Do(request)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = response.Body.Close() })
+		assert.Equal(t, http.StatusOK, response.StatusCode)
+		require.Len(t, response.Cookies(), 1)
+	})
+
+	t.Run("refuses to start without a browser credential", func(t *testing.T) {
+		server, _, _ := newTestServer(t)
+		server.allowWebCompilationStub = true
+		cfg := config.DefaultConfig()
+		cfg.Web.Listen = "0.0.0.0:0"
+		cfg.Web.ProxyListener = true
+		runtime, err := server.startBrowserServer(t.Context(), cfg.Web)
+		require.ErrorContains(t, err, "proxy listener requires")
+		assert.Nil(t, runtime)
+	})
+}
+
 func TestBrowserServerSkipsCompilationStubOutsideDevelopment(t *testing.T) {
 	// Test builds embed the compilation stub, so without the stub override
 	// this is exactly the shipped-without-assets case.

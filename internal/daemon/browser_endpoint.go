@@ -17,6 +17,9 @@ type BrowserEndpoint struct {
 	Origin         string
 	Enabled        bool
 	authentication string
+	// proxyListener marks a listener opened for a trusted plain-HTTP reverse
+	// proxy, whose Host and Origin are known only per request.
+	proxyListener bool
 }
 
 func ResolveBrowserEndpoint(ctx context.Context, web config.WebConfig) (BrowserEndpoint, error) {
@@ -27,8 +30,9 @@ func ResolveBrowserEndpoint(ctx context.Context, web config.WebConfig) (BrowserE
 	if err != nil {
 		return BrowserEndpoint{}, fmt.Errorf("browser listener address: %w", err)
 	}
-	if !isLoopbackListenerHost(host) {
-		return BrowserEndpoint{}, fmt.Errorf("browser listener must use a loopback address")
+	loopback := isLoopbackListenerHost(host)
+	if !loopback && !web.ProxyListener {
+		return BrowserEndpoint{}, fmt.Errorf("browser listener must use a loopback address unless proxy_listener is set")
 	}
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", web.Listen)
 	if err != nil {
@@ -39,6 +43,10 @@ func ResolveBrowserEndpoint(ctx context.Context, web config.WebConfig) (BrowserE
 	origin := web.PublicOrigin
 	if origin == "" {
 		origin = "http://" + address
+		if !loopback {
+			// Name an address the daemon's own host can open.
+			origin = "http://" + dial.Host
+		}
 	}
 	authentication := "local"
 	if web.AuthMode == config.WebAuthModeProxy {
@@ -53,6 +61,7 @@ func ResolveBrowserEndpoint(ctx context.Context, web config.WebConfig) (BrowserE
 		Origin:         origin,
 		Enabled:        true,
 		authentication: authentication,
+		proxyListener:  web.ProxyListener,
 	}, nil
 }
 

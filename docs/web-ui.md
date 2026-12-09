@@ -306,10 +306,12 @@ settings, only a session on the daemon's own computer can make these changes.
 
 ## Private Network Access
 
-Remote browser access requires an HTTPS reverse proxy. Keep both the CLI
-listener and browser listener on loopback; expose only the browser listener
-through the proxy. Roborev rejects a non-loopback browser listener because the
-daemon-to-proxy connection uses plain HTTP.
+Remote browser access normally uses an HTTPS reverse proxy on the same host.
+Keep both the CLI listener and browser listener on loopback; expose only the
+browser listener through the proxy. Roborev rejects a non-loopback browser
+listener because the daemon-to-proxy connection uses plain HTTP. The one
+exception is an explicit opt-in for a proxy in another container; see
+[Reverse Proxy in Another Container](#reverse-proxy-in-another-container).
 
 Choose whether Roborev authenticates each browser with a token or delegates
 admission to an external proxy and private-network boundary.
@@ -421,6 +423,46 @@ An alternative proxy must:
 Forwarding headers do not authenticate a request. In proxy mode, network and
 proxy policy admit the user; Roborev then validates the exact Host, Origin, and
 same-origin fetch metadata before creating a browser session.
+
+### Reverse Proxy in Another Container
+
+Container platforms such as Docker Compose or Umbrel run the reverse proxy in a
+separate container. That proxy cannot reach Roborev's loopback address, speaks
+plain HTTP to Roborev, and serves it on whatever hostname or address the user
+opens. Opt in with `proxy_listener` and configure a browser token:
+
+```toml
+[web]
+enabled = true
+listen = "0.0.0.0:7374"
+proxy_listener = true
+auth_token_file = "/run/secrets/roborev-web-token"
+```
+
+With `proxy_listener = true`:
+
+- `listen` may use a non-loopback address, such as `0.0.0.0`, so the proxy
+    container can connect.
+- A browser token is required: `auth_token`, `auth_token_file`, or the global
+    `auth_key`. The daemon refuses to start without one, and rejects proxy
+    authentication (`auth_mode`) in this mode. Every browser must log in with
+    the token.
+- Roborev accepts any request Host. It derives the origin the browser opened
+    from `X-Forwarded-Proto` and `X-Forwarded-Host` when the proxy sets them,
+    otherwise from plain HTTP and the request `Host`. Login and every mutation
+    must carry an `Origin` header equal to that origin, so a page on another
+    site still cannot act for the user.
+- `public_origin` is optional and may use plain HTTP. It sets the URL that
+    `roborev daemon status` prints and makes the session cookie `Secure` when it
+    is HTTPS. Leave it unset when users reach Roborev over plain HTTP.
+- Proxy sessions are remote sessions. They keep the remote mutation policy in
+    [Browser Sessions](#browser-sessions) and never get owner-local
+    capabilities.
+
+Publish the listener only to the proxy's network, never to the internet or an
+untrusted network. Forwarded headers are trusted because only the proxy should
+be able to connect; the token is what admits a user. The CLI listener stays on
+loopback.
 
 ## Browser Sessions
 

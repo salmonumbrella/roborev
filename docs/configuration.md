@@ -1568,7 +1568,8 @@ split_list_width = 72             # Split queue pane width in columns; 0 = autom
 | `auth_key` | string | empty | Shared Bearer key for native daemon APIs; see [Daemon authentication](#daemon-authentication) | No |
 | `daemon_tls.*` | table | empty | Mutual TLS files for the daemon's TCP listener; see [Transport security](#transport-security) | No |
 | `web.enabled` | bool | true | Serve the embedded browser application on a separate listener | No |
-| `web.listen` | string | 127.0.0.1:0 | Loopback browser listener address. Port 0 selects an available ephemeral port | No |
+| `web.listen` | string | 127.0.0.1:0 | Browser listener address; loopback unless `web.proxy_listener` is set. Port 0 selects an available ephemeral port | No |
+| `web.proxy_listener` | bool | false | Allow a non-loopback `web.listen` for a trusted plain-HTTP reverse proxy in another container. Requires a browser token or `auth_key`; see [Browser UI](web-ui.md#reverse-proxy-in-another-container) | No |
 | `web.public_origin` | string | - | Exact HTTPS origin exposed by a reverse proxy | No |
 | `web.base_path` | string | - | Optional canonical routing prefix, without a trailing slash; not a same-origin security boundary | No |
 | `web.auth_mode` | string | - | Browser admission mode; set `proxy` to delegate admission to an external access boundary | No |

@@ -11,6 +11,7 @@ import (
 
 type BrowserPolicy struct {
 	authentication  string
+	proxyListener   bool
 	publicHost      string
 	acceptedHosts   map[string]struct{}
 	acceptedOrigins map[string]struct{}
@@ -21,6 +22,7 @@ type BrowserPolicy struct {
 func NewBrowserPolicy(endpoint BrowserEndpoint, developmentOrigin string) (BrowserPolicy, error) {
 	policy := BrowserPolicy{
 		authentication:  endpoint.authentication,
+		proxyListener:   endpoint.proxyListener,
 		acceptedHosts:   make(map[string]struct{}),
 		acceptedOrigins: make(map[string]struct{}),
 		loopbackHosts:   make(map[string]struct{}),
@@ -31,7 +33,9 @@ func NewBrowserPolicy(endpoint BrowserEndpoint, developmentOrigin string) (Brows
 		return BrowserPolicy{}, fmt.Errorf("browser listener authority: %w", err)
 	}
 	policy.acceptedHosts[listenerHost] = struct{}{}
-	policy.loopbackHosts[listenerHost] = struct{}{}
+	if isLoopbackAuthority(endpoint.Address) {
+		policy.loopbackHosts[listenerHost] = struct{}{}
+	}
 
 	if err := policy.addOrigin(endpoint.Origin, false); err != nil {
 		return BrowserPolicy{}, err
@@ -83,10 +87,16 @@ func (p BrowserPolicy) ValidateHost(request *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if _, found := p.acceptedHosts[host]; !found {
-		return fmt.Errorf("host is not accepted")
+	if _, found := p.acceptedHosts[host]; found {
+		return nil
 	}
-	return nil
+	if p.proxyListener {
+		// Browsers reach a proxy listener by whatever name or address they
+		// use for the proxy. The browser token is the admission boundary.
+		_, err := proxiedRequestOrigin(request)
+		return err
+	}
+	return fmt.Errorf("host is not accepted")
 }
 
 func (p BrowserPolicy) ValidateOrigin(request *http.Request) error {
@@ -94,10 +104,40 @@ func (p BrowserPolicy) ValidateOrigin(request *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if _, found := p.acceptedOrigins[origin]; !found {
-		return fmt.Errorf("origin is not accepted")
+	if _, found := p.acceptedOrigins[origin]; found {
+		return nil
 	}
-	return nil
+	if p.proxyListener {
+		if requestOrigin, err := proxiedRequestOrigin(request); err == nil && origin == requestOrigin {
+			return nil
+		}
+	}
+	return fmt.Errorf("origin is not accepted")
+}
+
+// proxiedRequestOrigin is the origin the browser addressed through a trusted
+// reverse proxy: X-Forwarded-Proto and X-Forwarded-Host when the proxy sets
+// them, otherwise plain HTTP and the request Host.
+func proxiedRequestOrigin(request *http.Request) (string, error) {
+	rawHost := request.Host
+	if forwarded := request.Header.Get("X-Forwarded-Host"); forwarded != "" {
+		rawHost = forwarded
+	}
+	if strings.Contains(rawHost, ",") {
+		return "", fmt.Errorf("invalid authority")
+	}
+	host, err := normalizeAuthority(strings.TrimSpace(rawHost))
+	if err != nil {
+		return "", err
+	}
+	scheme := "http"
+	if forwarded := request.Header.Get("X-Forwarded-Proto"); forwarded != "" {
+		scheme = strings.ToLower(strings.TrimSpace(forwarded))
+		if scheme != "http" && scheme != "https" {
+			return "", fmt.Errorf("invalid forwarded scheme")
+		}
+	}
+	return scheme + "://" + host, nil
 }
 
 func (p BrowserPolicy) AllowsLocalSession(request *http.Request) bool {

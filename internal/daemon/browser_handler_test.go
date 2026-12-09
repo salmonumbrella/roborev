@@ -312,6 +312,184 @@ func TestBrowserHandlerProxySessionStatus(t *testing.T) {
 	assert.JSONEq(t, `{"authentication":"proxy","authenticated":false}`, recorder.Body.String())
 }
 
+func newProxyListenerBrowserHandlerFixture(t *testing.T, proxyListener bool) http.Handler {
+	t.Helper()
+	address := "127.0.0.1:7374"
+	if proxyListener {
+		address = "0.0.0.0:7374"
+	}
+	policy, err := NewBrowserPolicy(BrowserEndpoint{
+		Address:        address,
+		Origin:         "http://127.0.0.1:7374",
+		Enabled:        true,
+		authentication: "token",
+		proxyListener:  proxyListener,
+	}, "")
+	require.NoError(t, err)
+	sessions, err := NewBrowserSessionManager(BrowserSessionConfig{
+		Origin:     "http://127.0.0.1:7374",
+		AuthToken:  testBrowserAuthToken,
+		CookiePath: "/",
+		Entropy:    rand.Reader,
+		Clock:      time.Now,
+	})
+	require.NoError(t, err)
+	core := http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"path":"` + request.URL.Path + `"}`))
+	})
+	static := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("shell"))
+	})
+	handler, err := (&Server{}).newBrowserHandler(core, static, policy, sessions, "")
+	require.NoError(t, err)
+	return handler
+}
+
+// containerProxyRequest is a browser request relayed by a reverse proxy in
+// another container: a private peer address and a host only the browser knew.
+func containerProxyRequest(ctx context.Context, method, path string, body any) *http.Request {
+	request := browserRequest(ctx, method, path, body)
+	request.RemoteAddr = "172.18.0.5:41000"
+	request.Host = "server.local:3000"
+	request.Header.Set("Origin", "http://server.local:3000")
+	request.Header.Set("X-Forwarded-For", "192.0.2.10")
+	return request
+}
+
+func TestBrowserHandlerProxyListenerServesForwardedOrigins(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func(*http.Request)
+	}{
+		{name: "proxy preserves host", mutate: func(*http.Request) {}},
+		{name: "proxy rewrites host", mutate: func(request *http.Request) {
+			request.Host = "roborev:7374"
+			request.Header.Set("X-Forwarded-Host", "server.local:3000")
+		}},
+		{name: "LAN address", mutate: func(request *http.Request) {
+			request.Host = "192.168.1.20:3000"
+			request.Header.Set("Origin", "http://192.168.1.20:3000")
+		}},
+		{name: "HTTPS in front of the proxy", mutate: func(request *http.Request) {
+			request.Host = "reviews.example.ts.net"
+			request.Header.Set("X-Forwarded-Proto", "https")
+			request.Header.Set("Origin", "https://reviews.example.ts.net")
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert := assert.New(t)
+			handler := newProxyListenerBrowserHandlerFixture(t, true)
+			login := containerProxyRequest(t.Context(), http.MethodPost, "/api/ui/session/login", WebLoginRequest{Token: testBrowserAuthToken})
+			tt.mutate(login)
+			recorder := httptest.NewRecorder()
+			handler.ServeHTTP(recorder, login)
+			require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+			var credentials WebSessionCredentials
+			require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &credentials))
+			assert.Equal(WebSessionCapabilities{CancelReviewJob: true}, credentials.Capabilities)
+			cookies := recorder.Result().Cookies()
+			require.Len(t, cookies, 1)
+			assert.False(cookies[0].Secure)
+
+			status := containerProxyRequest(t.Context(), http.MethodGet, "/api/status", nil)
+			tt.mutate(status)
+			status.AddCookie(cookies[0])
+			status.Header.Set(WebSessionHeader, credentials.Session)
+			statusRecorder := httptest.NewRecorder()
+			handler.ServeHTTP(statusRecorder, status)
+			assert.Equal(http.StatusOK, statusRecorder.Code)
+
+			mutation := containerProxyRequest(t.Context(), http.MethodPost, "/api/comment", map[string]any{})
+			tt.mutate(mutation)
+			mutation.AddCookie(cookies[0])
+			mutation.Header.Set(WebSessionHeader, credentials.Session)
+			mutation.Header.Set(WebCSRFHeader, credentials.CSRF)
+			mutationRecorder := httptest.NewRecorder()
+			handler.ServeHTTP(mutationRecorder, mutation)
+			assert.Equal(http.StatusOK, mutationRecorder.Code, mutationRecorder.Body.String())
+		})
+	}
+}
+
+func TestBrowserHandlerProxyListenerRejectsUnsafeRequests(t *testing.T) {
+	tests := []struct {
+		name       string
+		path       string
+		wantStatus int
+		mutate     func(*http.Request)
+	}{
+		{name: "cross-site origin", path: "/api/ui/session/login", wantStatus: http.StatusForbidden, mutate: func(request *http.Request) {
+			request.Header.Set("Origin", "http://attacker.example")
+		}},
+		{name: "origin scheme differs from forwarded scheme", path: "/api/ui/session/login", wantStatus: http.StatusForbidden, mutate: func(request *http.Request) {
+			request.Header.Set("X-Forwarded-Proto", "https")
+		}},
+		{name: "origin differs from forwarded host", path: "/api/ui/session/login", wantStatus: http.StatusForbidden, mutate: func(request *http.Request) {
+			request.Header.Set("X-Forwarded-Host", "other.local:3000")
+		}},
+		{name: "forwarded host list", path: "/api/ui/session/login", wantStatus: http.StatusBadRequest, mutate: func(request *http.Request) {
+			request.Header.Set("X-Forwarded-Host", "server.local:3000, other.local")
+		}},
+		{name: "unsupported forwarded scheme", path: "/api/ui/session/login", wantStatus: http.StatusBadRequest, mutate: func(request *http.Request) {
+			request.Header.Set("X-Forwarded-Proto", "ftp")
+		}},
+		{name: "tokenless bootstrap", path: "/api/ui/session/bootstrap", wantStatus: http.StatusUnauthorized, mutate: func(request *http.Request) {
+			request.Header.Set("Sec-Fetch-Site", "same-origin")
+			request.Header.Set("Sec-Fetch-Mode", "cors")
+			request.Header.Set("Sec-Fetch-Dest", "empty")
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			handler := newProxyListenerBrowserHandlerFixture(t, true)
+			request := containerProxyRequest(t.Context(), http.MethodPost, tt.path, WebLoginRequest{Token: testBrowserAuthToken})
+			tt.mutate(request)
+			recorder := httptest.NewRecorder()
+
+			handler.ServeHTTP(recorder, request)
+
+			assert.Equal(t, tt.wantStatus, recorder.Code, recorder.Body.String())
+			assert.Empty(t, recorder.Header().Values("Set-Cookie"))
+		})
+	}
+
+	t.Run("authenticated routes still need a session", func(t *testing.T) {
+		handler := newProxyListenerBrowserHandlerFixture(t, true)
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, containerProxyRequest(t.Context(), http.MethodGet, "/api/status", nil))
+		assert.Equal(t, http.StatusUnauthorized, recorder.Code)
+	})
+}
+
+func TestBrowserHandlerWithoutProxyListenerRejectsForwardedHost(t *testing.T) {
+	tests := []struct {
+		name       string
+		wantStatus int
+		mutate     func(*http.Request)
+	}{
+		{name: "proxy preserves host", wantStatus: http.StatusBadRequest, mutate: func(*http.Request) {}},
+		{name: "proxy rewrites host", wantStatus: http.StatusForbidden, mutate: func(request *http.Request) {
+			request.Host = "127.0.0.1:7374"
+			request.Header.Set("X-Forwarded-Host", "server.local:3000")
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			handler := newProxyListenerBrowserHandlerFixture(t, false)
+			request := containerProxyRequest(t.Context(), http.MethodPost, "/api/ui/session/login", WebLoginRequest{Token: testBrowserAuthToken})
+			tt.mutate(request)
+			recorder := httptest.NewRecorder()
+
+			handler.ServeHTTP(recorder, request)
+
+			assert.Equal(t, tt.wantStatus, recorder.Code, recorder.Body.String())
+			assert.Empty(t, recorder.Header().Values("Set-Cookie"))
+		})
+	}
+}
+
 func TestBrowserHandlerHostRunsBeforeAuthentication(t *testing.T) {
 	handler, _ := newBrowserHandlerFixture(t, testBrowserAuthToken)
 	request := browserRequest(t.Context(), http.MethodGet, "/api/status", nil)
