@@ -250,9 +250,12 @@ included in those prompts.
 
 For a review published with `findings = "comments"`, `/roborev-fix` claims the
 open Kata issue for two hours, or skips the review and names whoever holds it.
-As teammate `roborev-fix`, it confirms each fixed finding, refutes each invalid
-or declined one, and asks you about the rest. It then closes the issue. Do not
-set `[integrations.kata].teammate` to `roborev-fix`, because the skill's
+If only some findings reached Kata, it first runs `roborev kata create` once to
+publish the rest. If an interrupted run left a claim under your own name, it
+gives you the `kata unassign` command to run. As teammate `roborev-fix`, it
+confirms each fixed finding, refutes each invalid or declined one, and asks you
+about the rest. It then closes the issue. Do not set
+`[integrations.kata].teammate` to `roborev-fix`, because the skill's
 confirmations would then not count as close evidence. `roborev fix`, Codex Goal
 mode included, does not answer findings in Kata.
 
