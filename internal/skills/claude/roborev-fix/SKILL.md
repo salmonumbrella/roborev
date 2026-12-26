@@ -162,14 +162,14 @@ even if triage calls it Invalid. A reply is live unless a `supersede` reply targ
 it. A finding's answer is a live `roborev-fix` reply whose `reply_to_uid` is the root's
 `uid`, not a reply to another reply. If it has the same kind and refute reason, write
 nothing. To change it, send why with `--supersede '<reply_handle>'`, then the new
-reply with `--force`. Its text must differ from every earlier reply to that finding,
-superseded ones included, or Kata treats it as a retry of the old one. Rerun a failed
-reply once; if it fails again, report it.
+reply with `--force`. Word it differently from a superseded one of the same kind.
+Rerun a failed reply once; if it fails again, report it.
 
-**After the job audit,** run `show` again. Close the issue only if the job is
-closed, every root has a confirm or refute answer, no live reply in its thread,
-nested ones included, says the opposite (ignore a refute that a live reply refutes),
-and every fix is committed and not in an open, unmerged PR:
+**After the job audit,** run `show` again. Do not close while any live reply at any
+depth, even a refuted one, disagrees with your answer about the finding. Judge a reply
+by what it says about the finding, not by its kind. Close only if the job is closed,
+every root has a confirm or refute answer, and every fix is committed and not in an
+open, unmerged PR:
 
 ```bash
 IFS= read -r -d '' message <<'ROBOREV_<random>' || true
@@ -181,7 +181,7 @@ kata close '<project>#<issue_short_id>' --done --confirmed '<root_handle>' --com
 Repeat `--confirmed` per confirmed root; omit `--commit` if you made no commit. If
 all roots are refuted, replace those three flags with `--wontfix` and a
 `--refuted '<root_handle>'` per root, and write 60+ characters. If the close is
-refused because a finding was edited after its answer, replace that answer as
+refused and a root you cite has `edited` set in `show`, replace that root's answer as
 described for changing one, even with the same kind and reason, and close once more.
 If you cannot close, run
 `kata unassign '<project>#<issue_short_id>' --expect-owner '<issue.owner>'` to release
