@@ -251,18 +251,19 @@ included in those prompts.
 For a review published with `findings = "comments"`, `/roborev-fix` claims the
 open Kata issue for two hours, or skips the review and names whoever holds it.
 As teammate `roborev-fix`, it confirms each fixed finding, refutes each invalid
-or declined one, and asks you about the rest. It then closes the issue. Do not
-set `[integrations.kata].teammate` to `roborev-fix`, because the skill's
-confirmations would then not count as close evidence. `roborev fix`, Codex Goal
-mode included, does not answer findings in Kata.
+or declined one, and asks you about the rest. It then closes the issue, which
+needs Kata v0.27.0 or later. Do not set `[integrations.kata].teammate` to
+`roborev-fix`, because the skill's confirmations would then not count as close
+evidence. `roborev fix`, Codex Goal mode included, does not answer findings in
+Kata.
 
-The issue stays open while a finding needs your answer, a live reply (even a
-refuted one) disagrees with the skill's answer, or a fix is uncommitted or in an
-unmerged pull request; close it yourself after the commit or merge. `kata` must
-reach the same server as the roborev daemon. If it does not, or the claim fails
-though no one else holds the issue, the skill fixes the code as usual, sends no
-replies, does not claim or close the issue, and says why. Without a shell, it
-does not use Kata.
+The issue stays open while a finding needs your answer, a live reply or general
+comment (even a refuted one) disputes the skill's answer or asks not to close,
+or a fix is uncommitted or in an unmerged pull request; close it yourself after
+the commit or merge. `kata` must reach the same server as the roborev daemon. If
+it does not, or the claim fails though no one else holds the issue, the skill
+fixes the code as usual, sends no replies, does not claim or close the issue,
+and says why. Without a shell, it does not use Kata.
 
 ## Confirm or refute findings with a swarm
 

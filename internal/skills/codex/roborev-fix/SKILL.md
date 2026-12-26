@@ -109,14 +109,14 @@ blocking it: retry it with the access the host lets you request before treating 
 a failure.
 
 **Before triage,** run `roborev kata --from-skill show <job_id> --json` for every
-candidate, pasted ones included, and weigh its `roots[].replies` in triage. If you may
-edit, `state` is `not_published` with a `message`, and `policy` is `comments`, run
-`roborev kata --from-skill create <job_id>` once, then `show` again. The rest applies
-only when `state` is `complete` or `partial`, `policy` is `comments`, `issue_status`
-is `open`, and you may edit. Otherwise continue without Kata, and report why unless
-it is `not_published` with no `policy` or the connection is not enabled. If the user
-approves edits only later, run the steps from "Before triage" at that point, before the
-first edit.
+candidate, pasted ones included, and weigh its `roots[].replies` and
+`general_comments` in triage. If you may edit, `state` is `not_published` with a
+`message`, and `policy` is `comments`, run `roborev kata --from-skill create <job_id>`
+once, then `show` again. The rest applies only when `state` is `complete` or `partial`,
+`policy` is `comments`, `issue_status` is `open`, and you may edit. Otherwise continue
+without Kata, and report why unless it is `not_published` with no `policy` or the
+connection is not enabled. If the user approves edits only later, run the steps from
+"Before triage" at that point, before the first edit.
 
 1. Run `kata show '<project>#<issue_short_id>' --json`. If it fails, `issue.uid`
    differs from `issue_uid`, or step 2's claim fails when no other session holds the
@@ -158,18 +158,20 @@ Replace `<random>` in both places with new random letters and digits for every
 command, so no line of the text can equal the marker.
 
 A finding fixed since the reviewed commit takes `--confirm`, naming what fixed it,
-even if triage calls it Invalid. A reply is live unless a `supersede` reply targets
-it. A finding's answer is a live `roborev-fix` reply whose `reply_to_uid` is the root's
-`uid`, not a reply to another reply. If it has the same kind and refute reason, write
-nothing. To change it, send why with `--supersede '<reply_handle>'`, then the new
-reply with `--force`. Word it differently from a superseded one of the same kind.
-Rerun a failed reply once; if it fails again, report it.
+even if triage calls it Invalid. A reply is live unless a `supersede` reply from the
+same `author` and `teammate` targets it. A finding's answer is a live `roborev-fix`
+reply whose `reply_to_uid` is the root's `uid`, not a reply to another reply. If it has
+the same kind and refute reason, write nothing. To change it, send why with
+`--supersede '<reply_handle>'`, then the new reply. If `show` lists a superseded
+`roborev-fix` reply of the same kind on that root, from this run or an earlier one, add
+`--force` and word yours differently. Rerun a failed reply once; if it fails again,
+report it.
 
-**After the job audit,** run `show` again. Do not close while any live reply at any
-depth, even a refuted one, disagrees with your answer about the finding. Judge a reply
-by what it says about the finding, not by its kind. Close only if the job is closed,
-every root has a confirm or refute answer, and every fix is committed and not in an
-open, unmerged PR:
+**After the job audit,** run `show` again. Do not close while a live reply at any depth
+or a live general comment, even a refuted one, disputes your answer about a finding or
+asks not to close. Judge each by what it says, not by its kind. Close only if the job
+is closed, every root has a confirm or refute answer, and every fix is committed and
+not in an open, unmerged PR:
 
 ```bash
 IFS= read -r -d '' message <<'ROBOREV_<random>' || true
