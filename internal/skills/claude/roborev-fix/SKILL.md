@@ -120,8 +120,9 @@ Kata, and report why unless it is `not_published` or the connection is not enabl
    name, drop the review: do not triage, fix, comment on, close, or audit it, and
    name the holder in the final response. If that is the user's own name, do not run
    `kata unassign '<project>#<issue_short_id>' --expect-owner '<holder>'`; give it there
-   for the user to run if an interrupted run left the claim. Renew your own claim
-   before it expires, with the claim command minus `--if-unowned`.
+   for the user to run if an interrupted run left the claim. If this session
+   already claimed the issue, or its claim is about to expire, renew with the claim
+   command minus `--if-unowned`.
 
 **Before the job comment,** reply once to each finding, even if the review stays
 open. `<n>` is the root's `position` plus 1; match findings by the root's `body`.
@@ -351,7 +352,8 @@ Closure ordering is mandatory. Before waiting on, fetching, or responding to
 reviews created later by commit hooks, handle the original candidate job set.
 
 A review is closable when every finding in it is Fix (applied and verified),
-Decline, or Invalid. A review with any Ask finding stays open.
+Decline, or Invalid, and no reply for it failed twice. A review with any Ask
+finding stays open.
 
 First write the replies from "Published Kata reviews".
 
@@ -390,10 +392,9 @@ Before the final response, inspect every original candidate job ID:
 roborev job show --from-skill --job <job_id> --json
 ```
 
-Verify that each review whose findings are all Fix, Decline, or Invalid
-reports `closed=true`, and each review with an Ask finding reports
-`closed=false`. Do not rely on `roborev job list --open`; unrelated reviews can
-obscure the original set.
+Verify that each closable review reports `closed=true`, and every other one
+reports `closed=false`. Do not rely on `roborev job list --open`; unrelated
+reviews can obscure the original set.
 
 Then close or release each claimed issue as "Published Kata reviews" describes.
 
