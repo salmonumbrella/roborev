@@ -259,12 +259,12 @@ Kata.
 
 The issue stays open while a finding needs your answer, a live reply or general
 comment (even a refuted one) disputes the skill's answer or asks not to close, a
-finding was edited after the skill triaged it, or a fix is uncommitted or only
-in an unmerged pull request; close it yourself after the commit or merge. `kata`
-must reach the same server as the roborev daemon. If it does not, or the claim
-fails though no one else holds the issue, the skill fixes the code as usual,
-sends no replies, does not claim or close the issue, and says why. Without a
-shell, it does not use Kata.
+finding's text is not the text the skill last triaged, or a fix is uncommitted
+or only in an unmerged pull request; close it yourself after the commit or
+merge. `kata` must reach the same server as the roborev daemon. If it does not,
+or the claim fails though no one else holds the issue, the skill fixes the code
+as usual, sends no replies, does not claim or close the issue, and says why.
+Without a shell, it does not use Kata.
 
 ## Confirm or refute findings with a swarm
 

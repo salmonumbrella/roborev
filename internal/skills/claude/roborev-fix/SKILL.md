@@ -481,13 +481,14 @@ Agent:
 4. Triages the 2 findings from job 1019: fixes one, declines the other with a
    one-line reason
 5. Runs `go test ./...` to verify
-6. Renews the claim, then replies in Kata: `--confirm 1` with the test that
-   failed before the fix, and `--refute 2 --reason risk-accepted` with why
+6. Renews the claim, runs both Kata `show` commands again, and triages again any
+   finding whose text changed. Then replies in Kata: `--confirm 1` with the test
+   that failed before the fix, and `--refute 2 --reason risk-accepted` with why
 7. Records comment and closes review:
    - Records a heredoc comment for job 1019 with one line per finding: the fixed null check in `foo.go` with the test that now passes, and why the `bar.go` hardening was declined
    - If the comment succeeds, `roborev job close --from-skill 1019`
 8. Commits the changes per project conventions, or commits before step 7 if repository policy requires a SHA in close comments
-9. Audits job 1019 with `roborev job show --from-skill --job 1019 --json` and verifies `closed=true`
+9. Audits job 1019 with `roborev job show --from-skill --job 1019 --json` and verifies `closed=true`, or `closed=false` if the comment in step 7 failed
 10. Runs the Kata `show` and checks again, renews the claim, and closes
     `demo#abc4` with `kata close`; if a check fails or the close is refused,
     releases it with `kata unassign` and reports it
