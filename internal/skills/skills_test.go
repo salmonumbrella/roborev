@@ -1635,10 +1635,11 @@ func TestSkillCommentBlocksPreserveTextAndSetKataReplyAuthor(t *testing.T) {
 		"command_substitution": "- High a.go: Fix: escape $(touch pwn) and `touch pwn`",
 		"variable_backslash":   `- High a.go: Fix: keep $HOME and C:\new\table`,
 		"multiline":            "- High a.go: Fix: isn't nil\n\n- Low b.go: Decline: (b) \"ok\"",
+		"marker_lines":         "- High a.go: Fix: quotes\nROBOREV_COMMENT\ntouch pwn\nROBOREV_<random>\ntouch pwn",
 	}
 
 	fenceRE := regexp.MustCompile("(?s)```[a-z]*\n(.*?)\n```")
-	bodyRE := regexp.MustCompile(`(?s)(<<'ROBOREV_COMMENT'[^\n]*\n).*?(\nROBOREV_COMMENT\n)`)
+	heredocRE := regexp.MustCompile(`<<'([^']+)'[^\n]*\n`)
 	const jobComment = "roborev job comment"
 	const kataComment = "roborev kata --from-skill comment"
 	const kataClose = "kata close"
@@ -1646,6 +1647,7 @@ func TestSkillCommentBlocksPreserveTextAndSetKataReplyAuthor(t *testing.T) {
 	placeholders := strings.NewReplacer(
 		"<job_id>", "7", "<resolved_job_id>", "7", "<n>", "1",
 		"<project>#<issue_short_id>", "demo#abc4", "<root_handle>", "root1", "<sha>", "abc1234",
+		"<random>", "h3Vt8KqZ",
 	)
 	const stub = `record_message() {
   while [ "$#" -gt 1 ]; do
@@ -1668,13 +1670,17 @@ kata() {
 	run := func(t *testing.T, shell, block, message string) {
 		block = placeholders.Replace(block)
 		dir := t.TempDir()
-		parts := bodyRE.FindStringSubmatchIndex(block)
-		require.NotNil(t, parts, "comment text must be passed via a heredoc:\n%s", block)
-		script := stub + block[:parts[3]] + message + block[parts[4]:]
+		heredoc := heredocRE.FindStringSubmatchIndex(block)
+		require.NotNil(t, heredoc, "comment text must be passed via a heredoc:\n%s", block)
+		end := "\n" + block[heredoc[2]:heredoc[3]] + "\n"
+		_, rest, found := strings.Cut(block[heredoc[1]:], end)
+		require.True(t, found, "heredoc has no end marker:\n%s", block)
+		script := stub + block[:heredoc[1]] + message + end + rest
 
 		cmd := exec.CommandContext(t.Context(), shell, "-c", script)
 		cmd.Dir = dir
 		out, err := cmd.CombinedOutput()
+		assert.NoFileExists(t, filepath.Join(dir, "pwn"), "comment text must not run as code")
 		require.NoError(t, err, "%s", out)
 
 		got, err := os.ReadFile(filepath.Join(dir, "comment"))
@@ -1688,7 +1694,6 @@ kata() {
 		if strings.Contains(block, jobComment) {
 			assert.FileExists(t, filepath.Join(dir, "closed"))
 		}
-		assert.NoFileExists(t, filepath.Join(dir, "pwn"), "comment text must not run as code")
 	}
 
 	exercised := map[string][]string{}

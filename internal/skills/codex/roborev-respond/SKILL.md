@@ -58,13 +58,13 @@ once the resolved job ID is a synthesis parent or a non-panel review.
 
 **If a message is provided**, immediately execute:
 ```bash
-IFS= read -r -d '' comment <<'ROBOREV_COMMENT' || true
+IFS= read -r -d '' comment <<'ROBOREV_<random>' || true
 <message>
-ROBOREV_COMMENT
+ROBOREV_<random>
 roborev job comment --from-skill --job <resolved_job_id> -m "$comment" && roborev job close --from-skill <resolved_job_id>
 ```
 
-Always pass the message via the heredoc as shown above, without escaping it. Never interpolate it into a quoted shell string, where backticks and `$` still run as code. Do not put the heredoc inside `$(...)`: the bash 3.2 that macOS ships misparses quotes, backticks, and parentheses there.
+Always pass the message via the heredoc as shown above, without escaping it. Replace `<random>` in both places with new random letters and digits for every command, so no line of the text can equal the marker. Never interpolate it into a quoted shell string, where backticks and `$` still run as code. Do not put the heredoc inside `$(...)`: the bash 3.2 that macOS ships misparses quotes, backticks, and parentheses there.
 
 **If no message is provided**, ask the user what they'd like to say, then execute the commands with their comment.
 
@@ -86,9 +86,9 @@ User: `$roborev-respond 1019 Fixed all issues`
 
 Agent action:
 ```bash
-IFS= read -r -d '' comment <<'ROBOREV_COMMENT' || true
+IFS= read -r -d '' comment <<'ROBOREV_q7Xw2mRd' || true
 Fixed all issues
-ROBOREV_COMMENT
+ROBOREV_q7Xw2mRd
 roborev job comment --from-skill --job 1019 -m "$comment" && roborev job close --from-skill 1019
 ```
 Then confirm: "Comment recorded and review #1019 closed."
@@ -105,9 +105,9 @@ User: "The null check was a false positive"
 
 Agent action:
 ```bash
-IFS= read -r -d '' comment <<'ROBOREV_COMMENT' || true
+IFS= read -r -d '' comment <<'ROBOREV_T4kz9BvN' || true
 The null check was a false positive
-ROBOREV_COMMENT
+ROBOREV_T4kz9BvN
 roborev job comment --from-skill --job 1019 -m "$comment" && roborev job close --from-skill 1019
 ```
 Then confirm: "Comment recorded and review #1019 closed."

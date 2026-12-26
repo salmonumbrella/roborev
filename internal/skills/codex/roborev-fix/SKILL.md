@@ -138,11 +138,14 @@ open. `<n>` is the root's `position` plus 1; match findings by the root's `body`
 | Ask | `--reply <n>` | the question and your recommendation |
 
 ```bash
-IFS= read -r -d '' reply <<'ROBOREV_COMMENT' || true
+IFS= read -r -d '' reply <<'ROBOREV_<random>' || true
 <text>
-ROBOREV_COMMENT
+ROBOREV_<random>
 roborev kata --from-skill comment <job_id> --teammate roborev-fix --confirm <n> -m "$reply"
 ```
+
+Replace `<random>` in both places with new random letters and digits for every
+command, so no line of the text can equal the marker.
 
 A finding fixed since the reviewed commit takes `--confirm`, naming what fixed it,
 even if triage calls it Invalid. A reply is live unless a `supersede` reply targets
@@ -155,9 +158,9 @@ closed, every root has a live confirm or refute from `roborev-fix`, no live repl
 says the opposite, and every fix is committed and not in an open, unmerged PR:
 
 ```bash
-IFS= read -r -d '' message <<'ROBOREV_COMMENT' || true
+IFS= read -r -d '' message <<'ROBOREV_<random>' || true
 <what was fixed, declined, or disproved, and how you checked it; 40+ characters>
-ROBOREV_COMMENT
+ROBOREV_<random>
 kata close '<project>#<issue_short_id>' --done --confirmed '<root_handle>' --commit '<sha>' -m "$message"
 ```
 
@@ -367,9 +370,9 @@ passes. Then close the review. Run these as **separate commands**, and only
 run `roborev job close --from-skill` after confirming the comment succeeded:
 
 ```bash
-IFS= read -r -d '' comment <<'ROBOREV_COMMENT' || true
+IFS= read -r -d '' comment <<'ROBOREV_<random>' || true
 - <severity> <file>: <Fix|Decline|Invalid|Ask>: <reason>
-ROBOREV_COMMENT
+ROBOREV_<random>
 roborev job comment --from-skill --commenter roborev-fix --job <job_id> -m "$comment"
 # Only if the comment above succeeded:
 roborev job close --from-skill <job_id>

@@ -158,13 +158,16 @@ Commit first per the project's conventions (see CLAUDE.md). Only after the
 commit succeeds, record a summary comment on the review and close it:
 
 ```bash
-IFS= read -r -d '' comment <<'ROBOREV_COMMENT' || true
+IFS= read -r -d '' comment <<'ROBOREV_<random>' || true
 <summary of changes>
-ROBOREV_COMMENT
+ROBOREV_<random>
 roborev job comment --from-skill --commenter roborev-refine --job <job_id> -m "$comment"
 # Only if the comment above succeeded:
 roborev job close --from-skill <job_id>
 ```
+
+Replace `<random>` in both places with new random letters and digits for every
+command, so no line of the text can equal the marker.
 
 For a panel review, `<job_id>` is the synthesis parent; closing it closes the
 review — do not close individual member jobs.
