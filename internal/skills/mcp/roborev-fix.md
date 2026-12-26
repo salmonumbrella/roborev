@@ -76,8 +76,8 @@ If a required MCP tool is unavailable, report the connection error and stop.
    invalid. For Fix, name the test or command that now passes. Only after the
    comment succeeds, call `roborev_close_review` with `job_id` if the review is
    closable: every finding in it is Fix (applied and verified), Decline, or
-   Invalid, and no reply for it failed twice.
-   Leave reviews with an Ask finding open.
+   Invalid, and no reply for it failed twice. A review whose comment failed is
+   not closable; report the failure. Leave reviews with an Ask finding open.
 6. Commit changed code according to project instructions. Do not make empty
    commits. Audit every original job with `roborev_get_review`: each closable
    review must be closed, and every other one must remain open. Then close or

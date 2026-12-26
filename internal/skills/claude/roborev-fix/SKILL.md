@@ -105,8 +105,7 @@ restarting an existing daemon.
 
 Without a shell, skip this section and report that Kata was neither read nor updated.
 If a `kata` or `roborev` command fails with `permission denied`, the sandbox may be
-blocking it: retry it with the access the host lets you request before treating it as
-a failure.
+blocking it: retry it with the access the host lets you request.
 
 **Before triage,** run `roborev kata --from-skill show <job_id> --json` for every
 candidate, pasted ones included, and weigh its `roots[].replies` and
@@ -115,16 +114,16 @@ candidate, pasted ones included, and weigh its `roots[].replies` and
 once, then `show` again. The rest applies only when `state` is `complete` or `partial`,
 `policy` is `comments`, `issue_status` is `open`, and you may edit. Otherwise continue
 without Kata, and report why unless it is `not_published` with no `policy` or the
-connection is not enabled. If the user approves edits only later, run the steps from
-"Before triage" at that point, before the first edit.
+connection is not enabled. If the user approves edits only later, start at "Before
+triage" before the first edit.
 
 1. Run `kata show '<project>#<issue_short_id>' --json`. If it fails, `issue.uid`
    differs from `issue_uid`, or step 2's claim fails when no other session holds the
    issue, write nothing to Kata, fix locally, and report why.
 2. Run `kata claim '<project>#<issue_short_id>' --if-unowned --ttl 2h --json`. Keep
    its `issue.owner` and `issue.assignment_expires_on` (when the claim ends), and
-   update both after every later claim or renewal. If this session already claimed the
-   issue, or its claim is about to expire, compare the current time with that end.
+   update both after every claim or renewal. If this session already claimed the
+   issue, or its claim is about to expire, compare the time with that end.
    Before it, the claim is live: renew with the claim command minus `--if-unowned`.
    Past it, or after a release, claim with `--if-unowned` again. A refusal means
    another session holds the issue, even under your own name. Then drop the review:
@@ -135,11 +134,13 @@ connection is not enabled. If the user approves edits only later, run the steps 
    in case an interrupted run left the claim.
 3. If `state` is `partial`, run the `create` command above once, then `show` again
    before triage. If it is still not `complete`, write nothing more to Kata, release
-   the claim as described at the end of this section, fix locally, and report why.
+   the claim as at the end of this section, fix locally, and report why.
 
 **Before the job comment,** renew or claim as in step 2; if refused, drop the review as
-there. Then reply once to each finding, even if the review stays open. `<n>` is the
-root's `position` plus 1; match findings by its `body`.
+there. Read the findings and answers again with `show` and step 1's `kata show`, and
+triage again any finding whose text changed. Then reply once to each finding, even if
+the review stays open. `<n>` is the root's `position` plus 1; match findings by its
+`body`.
 
 | Disposition | Flags | Text (40+ characters to confirm or refute) |
 | --- | --- | --- |
@@ -156,18 +157,17 @@ roborev kata --from-skill comment <job_id> --teammate roborev-fix --confirm <n> 
 ```
 
 Replace `<random>` in both places with new random letters and digits per command, so no
-line of text can equal the marker.
+line can equal the marker.
 
 A finding fixed since the reviewed commit takes `--confirm`, naming what fixed it, even
 if triage calls it Invalid. A reply or comment is live until withdrawn: a `roborev-fix`
 reply by any `supersede` targeting it, anyone else's only by one from its own `author`
 and `teammate`. A finding's answer is a live `roborev-fix` reply whose `reply_to_uid` is
 the root's `uid`. Write nothing only if its kind, reason and content are what you
-would say now about the finding's current text, and `reply.target_edited` in
-`kata show --json` is not true. Otherwise send why with `--supersede '<reply_handle>'`,
-then the new reply. If the root has a superseded `roborev-fix` reply of the same kind,
-even from this run, add `--force` and word yours differently. Rerun a failed reply
-once; report a second failure.
+would say now, and `reply.target_edited` in `kata show` is not true. Otherwise send why
+with `--supersede '<reply_handle>'`, then the new reply. If the root has a superseded
+`roborev-fix` reply of the same kind, even from this run, add `--force` and word yours
+differently. Rerun a failed reply once; report a second failure.
 
 **After the job audit,** run `show` again. Do not close while a live reply at any depth
 or live general comment, even a refuted one, disputes your answer or asks not to close.
@@ -377,8 +377,9 @@ Closure ordering is mandatory. Before waiting on, fetching, or responding to
 reviews created later by commit hooks, handle the original candidate job set.
 
 A review is closable when every finding in it is Fix (applied and verified),
-Decline, or Invalid, and no reply for it failed twice. A review with any Ask
-finding stays open.
+Decline, or Invalid, and no reply for it failed twice. A review whose comment
+failed is not closable; report the failure. A review with any Ask finding stays
+open.
 
 First write the replies from "Published Kata reviews".
 
