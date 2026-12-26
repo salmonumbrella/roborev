@@ -169,9 +169,9 @@ failure.
 
 **After the job audit,** run `show` again. Do not close while a live reply at any depth
 or a live general comment, even a refuted one, disputes your answer about a finding or
-asks not to close. Judge each by what it says, not its kind. Close only if the job is
-closed, every root has a confirm or refute answer, and every fix is committed and not
-only in an unmerged PR:
+asks not to close. Judge by content, not kind. `roborev-fix`'s own `supersede` notes
+never block the close. Close only if the job is closed, every root has a confirm or
+refute answer, and every fix is committed and not only in an unmerged PR:
 
 ```bash
 IFS= read -r -d '' message <<'ROBOREV_<random>' || true
@@ -182,10 +182,9 @@ kata close '<project>#<issue_short_id>' --done --confirmed '<root_handle>' --com
 
 Repeat `--confirmed` per confirmed root; omit `--commit` if you made no commit. If all
 roots are refuted, replace those three flags with `--wontfix` and a
-`--refuted '<root_handle>'` per root, and write 60+ characters. If the close is refused
-and `show` marks a cited root `edited`, replace its answer as above, even with the same
-kind and reason. Repeat `show` and the checks above before closing once more. If
-you cannot close, run
+`--refuted '<root_handle>'` per root, and write 60+ characters. If Kata's refusal names
+a cited root, replace its answer as above, even with the same kind and reason. Repeat
+`show` and the checks, and close once more. If you cannot close, run
 `kata unassign '<project>#<issue_short_id>' --expect-owner '<issue.owner>'` to release
 your claim, and report what is open. Before each close or unassign, renew or claim
 again as in step 2; if refused, leave the issue alone and report it.
