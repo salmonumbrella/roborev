@@ -112,8 +112,9 @@ once, then `show` again. The rest applies only when `state` is `complete`, `poli
 is `comments`, `issue_status` is `open`, and you may edit. Otherwise continue without
 Kata, and report why unless it is `not_published` or the connection is not enabled.
 
-1. Run `kata show '<project>#<issue_short_id>' --json`. If it fails or `issue.uid`
-   differs from `issue_uid`, write nothing to Kata, fix locally, and report why.
+1. Run `kata show '<project>#<issue_short_id>' --json`. If it fails, `issue.uid`
+   differs from `issue_uid`, or step 2's claim fails when no other session holds the
+   issue, write nothing to Kata, fix locally, and report why.
 2. Run `kata claim '<project>#<issue_short_id>' --if-unowned --ttl 2h --json` and
    keep its `issue.owner`. If another session holds the issue, even under your own
    name, drop the review: do not triage, fix, comment on, close, or audit it, and
