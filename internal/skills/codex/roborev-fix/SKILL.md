@@ -107,11 +107,11 @@ Without a shell, skip this section and report that Kata was neither read nor upd
 
 **Before triage,** run `roborev kata --from-skill show <job_id> --json` for every
 candidate, pasted ones included, and weigh its `roots[].replies` in triage. If you may
-edit and `state` is `partial`, or `not_published` with a `message`, run
+edit and `state` is `not_published` with a `message`, run
 `roborev kata --from-skill create <job_id>` once, then `show` again. The rest applies
-only when `state` is `complete`, `policy` is `comments`, `issue_status` is `open`, and
-you may edit. Otherwise continue without Kata, and report why unless it is
-`not_published` with no `policy` or the connection is not enabled. If the user
+only when `state` is `complete` or `partial`, `policy` is `comments`, `issue_status`
+is `open`, and you may edit. Otherwise continue without Kata, and report why unless
+it is `not_published` with no `policy` or the connection is not enabled. If the user
 approves edits only later, run the steps from "Before triage" at that point, before the
 first edit.
 
@@ -125,7 +125,12 @@ first edit.
    `kata unassign '<project>#<issue_short_id>' --expect-owner '<holder>'`; give it there
    for the user to run if an interrupted run left the claim. If this session
    already claimed the issue, or its claim is about to expire, renew with the claim
-   command minus `--if-unowned`.
+   command minus `--if-unowned`, but only while that claim is neither released nor
+   past its two hours. Otherwise claim with `--if-unowned` again, and treat a refusal
+   as another session holding the issue.
+3. If `state` is `partial`, run the `create` command above once, then `show` again
+   before triage. If it is still not `complete`, write nothing more to Kata, release
+   the claim as described at the end of this section, fix locally, and report why.
 
 **Before the job comment,** reply once to each finding, even if the review stays
 open. `<n>` is the root's `position` plus 1; match findings by the root's `body`.
@@ -149,13 +154,15 @@ command, so no line of the text can equal the marker.
 
 A finding fixed since the reviewed commit takes `--confirm`, naming what fixed it,
 even if triage calls it Invalid. A reply is live unless a `supersede` reply targets
-it. If a live `roborev-fix` reply has the same kind and refute reason, write nothing.
-To change it, send why with `--supersede '<reply_handle>'`, then the new reply with
-`--force`. Rerun a failed reply once; if it fails again, report it.
+it. A finding's answer is a live `roborev-fix` reply whose `reply_to_uid` is the root's
+`uid`, not a reply to another reply. If it has the same kind and refute reason, write
+nothing. To change it, send why with `--supersede '<reply_handle>'`, then the new
+reply with `--force`. Rerun a failed reply once; if it fails again, report it.
 
 **After the job audit,** run `show` again. Close the issue only if the job is
-closed, every root has a live confirm or refute from `roborev-fix`, no live reply
-says the opposite, and every fix is committed and not in an open, unmerged PR:
+closed, every root has a confirm or refute answer, no live reply in its thread,
+nested ones included, says the opposite, and every fix is committed and not in an
+open, unmerged PR:
 
 ```bash
 IFS= read -r -d '' message <<'ROBOREV_<random>' || true
@@ -168,7 +175,9 @@ Repeat `--confirmed` per confirmed root; omit `--commit` if you made no commit. 
 all roots are refuted, replace those three flags with `--wontfix` and a
 `--refuted '<root_handle>'` per root, and write 60+ characters. If you cannot
 close, run `kata unassign '<project>#<issue_short_id>' --expect-owner '<issue.owner>'`
-to release your claim, and report what is open.
+to release your claim, and report what is open. Before either command, if your claim
+may have expired, claim with `--if-unowned` again; if refused, leave the issue alone
+and report it.
 
 ## IMPORTANT
 
