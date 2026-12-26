@@ -1611,10 +1611,10 @@ func TestInstallPreservesUnreadableSkill(t *testing.T) {
 }
 
 // Every shipped block that records a comment must deliver the text unchanged,
-// whatever shell metacharacters it holds. The system bash is tested as well as
-// the one on PATH because macOS ships bash 3.2, which misparses a heredoc
-// nested in $(...).
-func TestSkillCommentBlocksDeliverTextUnchanged(t *testing.T) {
+// whatever shell metacharacters it holds. Kata replies must also name roborev-fix
+// as the teammate. Test both the system bash and the one on PATH because macOS
+// ships bash 3.2, which misparses a heredoc nested in $(...).
+func TestSkillCommentBlocksPreserveTextAndSetKataReplyAuthor(t *testing.T) {
 	var shells []string
 	if bash, err := exec.LookPath("bash"); err == nil {
 		shells = append(shells, bash)
@@ -1627,11 +1627,11 @@ func TestSkillCommentBlocksDeliverTextUnchanged(t *testing.T) {
 	}
 
 	messages := map[string]string{
-		"plain":                "- High a.go: Fix: go test ./... passes",
-		"apostrophe":           "- High a.go: Fix: don't panic on nil",
+		"plain":                "- High a.go: Fix: go test ./... passes after the fix",
+		"apostrophe":           "- High a.go: Fix: don't panic on nil input",
 		"double_quote":         `- High a.go: Fix: reject a lone " in names`,
 		"parenthesis":          "- High a.go: Decline: a) intended, see `x`",
-		"unbalanced_backtick":  "- High a.go: Invalid: the ` is literal",
+		"unbalanced_backtick":  "- High a.go: Invalid: the ` is literal text",
 		"command_substitution": "- High a.go: Fix: escape $(touch pwn) and `touch pwn`",
 		"variable_backslash":   `- High a.go: Fix: keep $HOME and C:\new\table`,
 		"multiline":            "- High a.go: Fix: isn't nil\n\n- Low b.go: Decline: (b) \"ok\"",
