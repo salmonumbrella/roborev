@@ -1655,7 +1655,8 @@ func TestSkillCommentBlocksDeliverTextUnchanged(t *testing.T) {
 }
 roborev() {
   case "$1 $2 $3" in
-    "job comment "*|"kata --from-skill comment") record_message "$@" ;;
+    "job comment "*) record_message "$@" ;;
+    "kata --from-skill comment") printf '%s\0' "$@" > args; record_message "$@" ;;
     "job close "*) : > closed ;;
   esac
 }
@@ -1679,6 +1680,11 @@ kata() {
 		got, err := os.ReadFile(filepath.Join(dir, "comment"))
 		require.NoError(t, err, "comment was not recorded: %s", out)
 		assert.Equal(t, message, strings.TrimSuffix(string(got), "\n"))
+		if strings.Contains(block, kataComment) {
+			args, err := os.ReadFile(filepath.Join(dir, "args"))
+			require.NoError(t, err)
+			assert.Contains(t, string(args), "\x00--teammate\x00roborev-fix\x00")
+		}
 		if strings.Contains(block, jobComment) {
 			assert.FileExists(t, filepath.Join(dir, "closed"))
 		}
