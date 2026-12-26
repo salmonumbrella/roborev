@@ -1612,8 +1612,9 @@ func TestInstallPreservesUnreadableSkill(t *testing.T) {
 
 // Every shipped block that records a comment must deliver the text unchanged,
 // whatever shell metacharacters it holds. Kata replies must also name roborev-fix
-// as the teammate. Test both the system bash and the one on PATH because macOS
-// ships bash 3.2, which misparses a heredoc nested in $(...).
+// as the teammate, and a job comment that fails must not close the review. Test
+// both the system bash and the one on PATH because macOS ships bash 3.2, which
+// misparses a heredoc nested in $(...).
 func TestSkillCommentBlocksPreserveTextAndSetKataReplyAuthor(t *testing.T) {
 	var shells []string
 	if bash, err := exec.LookPath("bash"); err == nil {
@@ -1657,7 +1658,9 @@ func TestSkillCommentBlocksPreserveTextAndSetKataReplyAuthor(t *testing.T) {
 }
 roborev() {
   case "$1 $2 $3" in
-    "job comment "*) record_message "$@" ;;
+    "job comment "*)
+      if [ -n "$FAIL_JOB_COMMENT" ]; then : > failed; return 1; fi
+      record_message "$@" ;;
     "kata --from-skill comment") printf '%s\0' "$@" > args; record_message "$@" ;;
     "job close "*) : > closed ;;
   esac
@@ -1667,7 +1670,8 @@ kata() {
 }
 `
 
-	run := func(t *testing.T, shell, block, message string) {
+	runBlock := func(t *testing.T, shell, block, message string, env ...string) (string, []byte, error) {
+		t.Helper()
 		block = placeholders.Replace(block)
 		dir := t.TempDir()
 		heredoc := heredocRE.FindStringSubmatchIndex(block)
@@ -1679,7 +1683,13 @@ kata() {
 
 		cmd := exec.CommandContext(t.Context(), shell, "-c", script)
 		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "FAIL_JOB_COMMENT=")
+		cmd.Env = append(cmd.Env, env...)
 		out, err := cmd.CombinedOutput()
+		return dir, out, err
+	}
+	run := func(t *testing.T, shell, block, message string) {
+		dir, out, err := runBlock(t, shell, block, message)
 		assert.NoFileExists(t, filepath.Join(dir, "pwn"), "comment text must not run as code")
 		require.NoError(t, err, "%s", out)
 
@@ -1716,6 +1726,14 @@ kata() {
 							run(t, shell, match[1], message)
 						})
 					}
+					if command != jobComment {
+						continue
+					}
+					t.Run(fmt.Sprintf("%s/%s/%d/%s/failed_comment", agent, skill.DirName, i, shell), func(t *testing.T) {
+						dir, out, _ := runBlock(t, shell, match[1], messages["plain"], "FAIL_JOB_COMMENT=1")
+						require.FileExists(t, filepath.Join(dir, "failed"), "job comment did not run: %s", out)
+						assert.NoFileExists(t, filepath.Join(dir, "closed"), "a failed comment must not close the review")
+					})
 				}
 			}
 		}
