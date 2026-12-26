@@ -111,7 +111,7 @@ edit and `state` is `partial`, or `not_published` with a `message`, run
 `roborev kata --from-skill create <job_id>` once, then `show` again. The rest applies
 only when `state` is `complete`, `policy` is `comments`, `issue_status` is `open`, and
 you may edit. Otherwise continue without Kata, and report why unless it is
-`not_published` with no `message` or the connection is not enabled. If the user
+`not_published` with no `policy` or the connection is not enabled. If the user
 approves edits only later, run the steps from "Before triage" at that point, before the
 first edit.
 

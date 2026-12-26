@@ -97,7 +97,7 @@ func TestMCPGuidesPreserveWorkflowBoundaries(t *testing.T) {
 			"Leave reviews with an Ask finding open",
 			"Without a shell, skip this section and report that Kata was neither read nor updated.",
 			"edit and `state` is `partial`, or `not_published` with a `message`, run\n`roborev kata --from-skill create <job_id>` once, then `show` again.",
-			"report why unless it is\n`not_published` with no `message` or the connection is not enabled.",
+			"report why unless it is\n`not_published` with no `policy` or the connection is not enabled.",
 			"approves edits only later, run the steps from \"Before triage\" at that point, before the\nfirst edit.",
 		},
 		"roborev-respond": {
