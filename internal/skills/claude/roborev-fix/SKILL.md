@@ -106,11 +106,14 @@ restarting an existing daemon.
 Without a shell, skip this section and report that Kata was neither read nor updated.
 
 **Before triage,** run `roborev kata --from-skill show <job_id> --json` for every
-candidate, pasted ones included, and weigh its `roots[].replies` in triage. If
-`state` is `partial` and you may edit, run `roborev kata --from-skill create <job_id>`
-once, then `show` again. The rest applies only when `state` is `complete`, `policy`
-is `comments`, `issue_status` is `open`, and you may edit. Otherwise continue without
-Kata, and report why unless it is `not_published` or the connection is not enabled.
+candidate, pasted ones included, and weigh its `roots[].replies` in triage. If you may
+edit and `state` is `partial`, or `not_published` with a `message`, run
+`roborev kata --from-skill create <job_id>` once, then `show` again. The rest applies
+only when `state` is `complete`, `policy` is `comments`, `issue_status` is `open`, and
+you may edit. Otherwise continue without Kata, and report why unless it is
+`not_published` with no `message` or the connection is not enabled. If the user
+approves edits only later, run the steps from "Before triage" at that point, before the
+first edit.
 
 1. Run `kata show '<project>#<issue_short_id>' --json`. If it fails, `issue.uid`
    differs from `issue_uid`, or step 2's claim fails when no other session holds the
