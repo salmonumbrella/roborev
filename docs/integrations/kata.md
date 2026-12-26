@@ -237,11 +237,26 @@ and `--plan`), background daemon fixes, `roborev refine`, and later local
 reviews read current Kata replies for failing structured reviews they already
 include. Replies appear in their own untrusted-evidence section with quoted
 bodies and Kata's attribution (`author`/`teammate`, kind, handle, and edited
-state). Conflicting replies remain visible. Fixing, passing, re-reviewing, or
-closing a roborev review never auto-confirms a finding or closes its Kata
-discussion. CI reviews never read Kata finding discussions. Because replies are
-embedded into stored review and fix prompts, any remote reader permitted to
-inspect stored job prompts can see replies included in those prompts.
+state). Conflicting replies remain visible. roborev's commands and daemon never
+auto-confirm a finding or close its Kata discussion when a review is fixed,
+passed, re-reviewed, or closed. The
+[`/roborev-fix` skill](#answers-from-roborev-fix) is the exception: its agent
+writes each verdict with evidence. CI reviews never read Kata finding
+discussions. Because replies are embedded into stored review and fix prompts,
+any remote reader permitted to inspect stored job prompts can see replies
+included in those prompts.
+
+### Answers from `/roborev-fix`
+
+For a review published with `findings = "comments"`, `/roborev-fix` claims the
+open Kata issue for two hours, or skips the review and names whoever holds it.
+As teammate `roborev-fix`, it confirms each fixed finding, refutes each invalid
+or declined one, and asks you about the rest. It then closes the issue.
+
+The issue stays open while a finding needs your answer, a live reply disagrees,
+or the fix is in an unmerged pull request; close it yourself after the merge. To
+claim and close, `kata` must reach the same server as the roborev daemon.
+Otherwise the skill only replies. Without a shell, it does not use Kata.
 
 ## Confirm or refute findings with a swarm
 

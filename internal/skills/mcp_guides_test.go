@@ -95,6 +95,7 @@ func TestMCPGuidesPreserveWorkflowBoundaries(t *testing.T) {
 			"An Agent Hook invocation is limited to its exact IDs",
 			"Never invent or discover a session ID",
 			"Leave reviews with an Ask finding open",
+			"Without a shell",
 		},
 		"roborev-respond": {
 			"## Explicit invocation only",

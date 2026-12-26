@@ -1639,25 +1639,37 @@ func TestSkillCommentBlocksDeliverTextUnchanged(t *testing.T) {
 
 	fenceRE := regexp.MustCompile("(?s)```[a-z]*\n(.*?)\n```")
 	bodyRE := regexp.MustCompile(`(?s)(<<'ROBOREV_COMMENT'[^\n]*\n).*?(\nROBOREV_COMMENT\n)`)
-	jobRE := regexp.MustCompile(`<(resolved_)?job_id>`)
-	const stub = `roborev() {
-  case "$1 $2" in
-    "job comment")
-      while [ "$#" -gt 1 ]; do
-        if [ "$1" = -m ]; then printf '%s' "$2" > comment; fi
-        shift
-      done
-      ;;
-    "job close") : > closed ;;
+	const jobComment = "roborev job comment"
+	const kataComment = "roborev kata --from-skill comment"
+	const kataClose = "kata close"
+	commandRE := regexp.MustCompile(jobComment + "|" + kataComment + "|" + kataClose)
+	placeholders := strings.NewReplacer(
+		"<job_id>", "7", "<resolved_job_id>", "7", "<n>", "1",
+		"<project>#<issue_short_id>", "demo#abc4", "<root_handle>", "root1", "<sha>", "abc1234",
+	)
+	const stub = `record_message() {
+  while [ "$#" -gt 1 ]; do
+    if [ "$1" = -m ]; then printf '%s' "$2" > comment; fi
+    shift
+  done
+}
+roborev() {
+  case "$1 $2 $3" in
+    "job comment "*|"kata --from-skill comment") record_message "$@" ;;
+    "job close "*) : > closed ;;
   esac
+}
+kata() {
+  if [ "$1" = close ]; then record_message "$@"; fi
 }
 `
 
 	run := func(t *testing.T, shell, block, message string) {
+		block = placeholders.Replace(block)
 		dir := t.TempDir()
 		parts := bodyRE.FindStringSubmatchIndex(block)
 		require.NotNil(t, parts, "comment text must be passed via a heredoc:\n%s", block)
-		script := stub + jobRE.ReplaceAllLiteralString(block[:parts[3]]+message+block[parts[4]:], "7")
+		script := stub + block[:parts[3]] + message + block[parts[4]:]
 
 		cmd := exec.CommandContext(t.Context(), shell, "-c", script)
 		cmd.Dir = dir
@@ -1667,11 +1679,13 @@ func TestSkillCommentBlocksDeliverTextUnchanged(t *testing.T) {
 		got, err := os.ReadFile(filepath.Join(dir, "comment"))
 		require.NoError(t, err, "comment was not recorded: %s", out)
 		assert.Equal(t, message, strings.TrimSuffix(string(got), "\n"))
-		assert.FileExists(t, filepath.Join(dir, "closed"))
+		if strings.Contains(block, jobComment) {
+			assert.FileExists(t, filepath.Join(dir, "closed"))
+		}
 		assert.NoFileExists(t, filepath.Join(dir, "pwn"), "comment text must not run as code")
 	}
 
-	exercised := map[string]bool{}
+	exercised := map[string][]string{}
 	for _, agent := range []Agent{AgentClaude, AgentCodex, AgentDroid, AgentGrok} {
 		spec, ok := lookupAgent(agent)
 		require.True(t, ok)
@@ -1680,10 +1694,11 @@ func TestSkillCommentBlocksDeliverTextUnchanged(t *testing.T) {
 		for _, skill := range skills {
 			content := strings.ReplaceAll(string(skill.Content), "\r\n", "\n")
 			for i, match := range fenceRE.FindAllStringSubmatch(content, -1) {
-				if !strings.Contains(match[1], "roborev job comment") {
+				command := commandRE.FindString(match[1])
+				if command == "" {
 					continue
 				}
-				exercised[skill.DirName] = true
+				exercised[skill.DirName] = append(exercised[skill.DirName], command)
 				for _, shell := range shells {
 					for name, message := range messages {
 						t.Run(fmt.Sprintf("%s/%s/%d/%s/%s", agent, skill.DirName, i, shell, name), func(t *testing.T) {
@@ -1696,8 +1711,10 @@ func TestSkillCommentBlocksDeliverTextUnchanged(t *testing.T) {
 	}
 
 	for _, name := range []string{"roborev-fix", "roborev-refine", "roborev-respond"} {
-		assert.True(t, exercised[name], "%s comment block was not exercised", name)
+		assert.Contains(t, exercised[name], jobComment, name)
 	}
+	assert.Contains(t, exercised["roborev-fix"], kataComment)
+	assert.Contains(t, exercised["roborev-fix"], kataClose)
 }
 
 func TestAgentsWithFixAndRefine_UnknownAgentNoBlankLabel(t *testing.T) {

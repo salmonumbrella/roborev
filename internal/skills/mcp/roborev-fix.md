@@ -21,10 +21,9 @@ If a required MCP tool is unavailable, report the connection error and stop.
    Skip failed panels with all finding counts at zero, even for explicit IDs.
    Leave them open without commenting and tell the user to press `r` on the panel in the roborev TUI.
    If an explicitly supplied review is closed, ask before proceeding. Respect
-   developer feedback in comments. If the review was published to Kata, run the
-   read-only CLI command `roborev kata --from-skill show <job>` before triage
-   to read any confirmed, refuted, or contested finding replies (no MCP tool
-   exposes Kata discussions). Keep the original candidate job IDs separate from
+   developer feedback in comments. Before triage, check and claim each candidate
+   with the CLI commands in "Published Kata reviews" above (no MCP tool exposes
+   Kata discussions). Keep the original candidate job IDs separate from
    jobs created later by commit hooks.
 4. Triage each finding before editing. The reviewer does not weigh what a fix
    costs, and its suggested fix is usually the largest option. Check the claim
@@ -69,7 +68,8 @@ If a required MCP tool is unavailable, report the connection error and stop.
    fix code's findings Ask after three reviews. The user's latest instruction
    outranks this skill: if they asked to see findings first, or you are waiting
    on their answer, triage without editing and report the dispositions.
-5. Call `roborev_add_comment` for each original job with `job_id`,
+5. Write the replies from "Published Kata reviews", then call
+   `roborev_add_comment` for each original job with `job_id`,
    `commenter: "roborev-fix"`, and a `comment` with one line per finding in
    the shape `- <severity> <file>: <Fix|Decline|Invalid|Ask>: <reason>`. The
    reason says what changed, why it was declined, or the evidence that it is
@@ -80,7 +80,8 @@ If a required MCP tool is unavailable, report the connection error and stop.
 6. Commit changed code according to project instructions. Do not make empty
    commits. Audit every original job with `roborev_get_review`: reviews whose
    findings are all Fix, Decline, or Invalid must be closed, and reviews with
-   an Ask finding must remain open.
+   an Ask finding must remain open. Then close or release each claimed issue as
+   "Published Kata reviews" describes.
 7. For an Agent Hook invocation that supplies a fix-session UUID, call
    `roborev_complete_fix` with that exact `fix_session_id` after the audit,
    even if no code changed or Ask findings remain. An open fix session blocks
