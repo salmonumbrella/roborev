@@ -112,12 +112,14 @@ The rest applies only when `state` is `complete`, `policy` is `comments`,
 report why unless the review is `not_published` or the connection is not enabled.
 
 1. Run `kata show '<project>#<issue_short_id>' --json`. If it fails or `issue.uid`
-   differs from `issue_uid`, never claim or close: only reply, and report why.
+   differs from `issue_uid`, write nothing to Kata, fix locally, and report why.
 2. Run `kata claim '<project>#<issue_short_id>' --if-unowned --ttl 2h --json` and
    keep its `issue.owner`. If another session holds the issue, even under your own
    name, drop the review: do not triage, fix, comment on, close, or audit it, and
-   name the holder in the final response. Renew a claim this session made before
-   it expires, with the same command minus `--if-unowned`.
+   name the holder in the final response. If that is the user's own name, add
+   `kata unassign '<project>#<issue_short_id>' --expect-owner '<holder>'` to free a
+   claim an interrupted run left. Renew a claim this session made before it
+   expires, with the same command minus `--if-unowned`.
 
 **Before the job comment,** reply once to each finding, even if the review stays
 open. `<n>` is the root's `position` plus 1; match findings by the root's `body`.
@@ -136,16 +138,16 @@ ROBOREV_COMMENT
 roborev kata --from-skill comment <job_id> --teammate roborev-fix --confirm <n> -m "$reply"
 ```
 
-A reply is live unless a `supersede` reply targets it. If a live reply from
-teammate `roborev-fix` already has that kind, write nothing. A finding it
-confirmed and you find fixed is Fix, never Invalid as "already resolved". If you
-reverse its verdict, first send the reason with `--supersede '<reply_handle>'`.
-If a reply fails, rerun it once. If it fails again, keep the job open as for an
-Ask finding and report the failure.
+A finding true at the reviewed commit and fixed since takes `--confirm`, naming
+what fixed it, even if triage calls it Invalid. A reply is live unless a
+`supersede` reply targets it. If a live `roborev-fix` reply already has that kind
+and any refute reason matches, write nothing. To change its verdict or reason,
+send why with `--supersede '<reply_handle>'`, then the new reply with `--force`.
+Rerun a failed reply once; if it fails again, keep the job open and report it.
 
 **After the job audit,** run `show` again. Close the issue only if the job is
 closed, every root has a live confirm or refute from `roborev-fix`, no live reply
-says the opposite, and the fix is not in an open, unmerged pull request:
+says the opposite, and every fix is committed and not in an open, unmerged PR:
 
 ```bash
 IFS= read -r -d '' message <<'ROBOREV_COMMENT' || true
