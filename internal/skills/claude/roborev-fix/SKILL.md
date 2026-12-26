@@ -101,6 +101,94 @@ Keep upgrade work within the user's authorization. Hook reminders do not
 request installation or daemon restarts. Follow repository approval rules for
 restarting an existing daemon.
 
+## Published Kata reviews
+
+Without a shell, skip this section and report that Kata was neither read nor updated.
+If a `kata` or `roborev` command fails with `permission denied`, the sandbox may be
+blocking it: retry it with the access the host lets you request.
+
+**Before triage,** run `roborev kata --from-skill show <job_id> --json` for every
+candidate, pasted ones included, and weigh its `roots[].replies` and
+`general_comments` in triage. If you may edit, `state` is `not_published` with a
+`message`, and `policy` is `comments`, run `roborev kata --from-skill create <job_id>`
+once, then `show` again. The rest applies only when `state` is `complete` or `partial`,
+`policy` is `comments`, `issue_status` is `open`, and you may edit. Otherwise continue
+without Kata, and report why unless it is `not_published` with no `policy` or the
+connection is not enabled. If the user approves edits only later, start at "Before
+triage" before the first edit.
+
+1. Run `kata show '<project>#<issue_short_id>' --json`. If it fails, `issue.uid`
+   differs from `issue_uid`, or step 2's claim fails when no other session holds the
+   issue, write nothing to Kata, fix locally, and report why.
+2. Run `kata claim '<project>#<issue_short_id>' --if-unowned --ttl 2h --json`. Keep
+   its `issue.owner` and `issue.assignment_expires_on` (when the claim ends), and
+   update both after every claim or renewal. If this session already claimed the
+   issue, or its claim is about to expire, compare the time with that end.
+   Before it, the claim is live: renew with the claim command minus `--if-unowned`.
+   Past it, or after a release, claim with `--if-unowned` again. A refusal means
+   another session holds the issue, even under your own name. Then drop the review:
+   write nothing to Kata, leave its job open and uncommented, remove it from the
+   original candidate job set, and name the holder in the final response. If that is the
+   user's own name, do not run
+   `kata unassign '<project>#<issue_short_id>' --expect-owner '<holder>'`; give it there
+   in case an interrupted run left the claim.
+3. If `state` is `partial`, run the `create` command above once, then `show` again
+   before triage. If it is still not `complete`, write nothing more to Kata, release
+   the claim as at the end of this section, fix locally, and report why.
+
+**Before the job comment,** renew or claim as in step 2; if refused, drop the review as
+there. Read the findings and answers again with `show` and step 1's `kata show`, and
+triage again any finding whose text changed. Then reply once to each finding, even if
+the review stays open. `<n>` is the root's `position` plus 1; match findings by its
+`body`.
+
+| Disposition | Flags | Text (40+ characters to confirm or refute) |
+| --- | --- | --- |
+| Fix | `--confirm <n>` | the test that failed before the fix, or the check run if no test applies |
+| Invalid | `--refute <n> --reason false-positive` | the evidence |
+| Decline | `--refute <n> --reason risk-accepted` | why it is not worth fixing |
+| Ask | `--reply <n>` | the question and your recommendation |
+
+```bash
+IFS= read -r -d '' reply <<'ROBOREV_<random>' || true
+<text>
+ROBOREV_<random>
+roborev kata --from-skill comment <job_id> --teammate roborev-fix --confirm <n> -m "$reply"
+```
+
+Replace `<random>` in both places with new random letters and digits per command, so no
+line can equal the marker.
+
+A finding fixed since the reviewed commit takes `--confirm`, naming what fixed it, even
+if triage calls it Invalid. A reply or comment is live until withdrawn: a `roborev-fix`
+reply by any `supersede` targeting it, anyone else's only by one from its own `author`
+and `teammate`. A finding's answer is a live `roborev-fix` reply whose `reply_to_uid` is
+the root's `uid`. Write nothing only if its kind, reason and content are what you
+would say now, and `reply.target_edited` in `kata show` is not true. Otherwise send why
+with `--supersede '<reply_handle>'`, then the new reply. If the root has a superseded
+`roborev-fix` reply of the same kind, even from this run, add `--force` and word yours
+differently. Rerun a failed reply once; report a second failure.
+
+**After the job audit,** run `show` again. Do not close while a live reply at any depth
+or live general comment, even a refuted one, disputes your answer or asks not to close.
+Judge by content, not kind. `roborev-fix`'s own `supersede` notes never block the close.
+Close only if the job is closed, every root has a confirm or refute answer and still
+has the `body` you triaged, and every fix is committed and not only in an unmerged PR:
+
+```bash
+IFS= read -r -d '' message <<'ROBOREV_<random>' || true
+<what was fixed, declined, or disproved, and how you checked it; 40+ characters>
+ROBOREV_<random>
+kata close '<project>#<issue_short_id>' --done --confirmed '<root_handle>' --commit '<sha>' -m "$message"
+```
+
+Repeat `--confirmed` per confirmed root; omit `--commit` if you made no commit. If all
+roots are refuted, replace those three flags with `--wontfix` and a
+`--refuted '<root_handle>'` per root, and write 60+ characters. If a check fails or the
+close is refused, leave the issue open: release it with
+`kata unassign '<project>#<issue_short_id>' --expect-owner '<issue.owner>'` and report
+it. Before each close or unassign, renew or claim as in step 2; if refused, only report.
+
 ## IMPORTANT
 
 You must **execute bash commands** to complete this task. Skip steps already satisfied by conversation context. Defer to CLAUDE.md when it conflicts.
@@ -194,13 +282,15 @@ Skip any reviews where `closed` is `true`, unless the user explicitly provided t
 
 If all discovered reviews are passed, closed, or otherwise skipped, inform the user there is nothing to fix.
 
-If the review has `comments`, respect any developer feedback (false positives, preferred approaches). If the review was published to Kata, run `roborev kata --from-skill show <job>` before triage to read any confirmed, refuted, or contested finding replies.
+If the review has `comments`, respect any developer feedback (false positives, preferred approaches).
 
 The candidate review set is exactly the non-skipped job IDs collected in steps
 1-2, both failing reviews and analysis jobs. Keep this original job list
 separate from jobs created later by commit hooks or follow-up reviews.
 
 ### 3. Triage each finding
+
+First check and claim each candidate as "Published Kata reviews" describes.
 
 Findings come from a reviewer whose job is to find gaps. It does not weigh what
 a fix costs, and its suggested fix is usually the most complete option rather
@@ -287,21 +377,25 @@ Closure ordering is mandatory. Before waiting on, fetching, or responding to
 reviews created later by commit hooks, handle the original candidate job set.
 
 A review is closable when every finding in it is Fix (applied and verified),
-Decline, or Invalid. A review with any Ask finding stays open.
+Decline, or Invalid, and no reply for it failed twice. A review whose comment
+failed is not closable; report the failure. A review with any Ask finding stays
+open.
 
-For each closable review, record a comment with one line per finding: its
-severity, file, disposition, and what changed, why it was declined, or the
-evidence that it is invalid. For Fix, name the test or command that now
-passes. Then close the review. Run these as **separate commands**, and only
-run `roborev job close --from-skill` after confirming the comment succeeded:
+First write the replies from "Published Kata reviews".
+
+For each closable review, and each one kept open only because a Kata reply failed
+twice, record a comment with one line per finding: its severity, file,
+disposition, and what changed, why it was declined, or the evidence that it is
+invalid. For Fix, name the test or command that now passes. The block closes the
+review only if the comment succeeds. If the review is not closable, record the
+comment without the close:
 
 ```bash
-IFS= read -r -d '' comment <<'ROBOREV_COMMENT' || true
+IFS= read -r -d '' comment <<'ROBOREV_<random>' || true
 - <severity> <file>: <Fix|Decline|Invalid|Ask>: <reason>
-ROBOREV_COMMENT
-roborev job comment --from-skill --commenter roborev-fix --job <job_id> -m "$comment"
-# Only if the comment above succeeded:
-roborev job close --from-skill <job_id>
+ROBOREV_<random>
+# For a review that stays open, leave out "&&" and the close:
+roborev job comment --from-skill --commenter roborev-fix --job <job_id> -m "$comment" && roborev job close --from-skill <job_id>
 ```
 
 **Important:** Always pass the comment text via a heredoc as shown above, never
@@ -324,10 +418,11 @@ Before the final response, inspect every original candidate job ID:
 roborev job show --from-skill --job <job_id> --json
 ```
 
-Verify that each review whose findings are all Fix, Decline, or Invalid
-reports `closed=true`, and each review with an Ask finding reports
-`closed=false`. Do not rely on `roborev job list --open`; unrelated reviews can
-obscure the original set.
+Verify that each closable review reports `closed=true`, and every other one
+reports `closed=false`. Do not rely on `roborev job list --open`; unrelated
+reviews can obscure the original set.
+
+Then close or release each claimed issue as "Published Kata reviews" describes.
 
 In the final response, list every Ask finding with its job ID, severity, file,
 one line on what it claims, and your recommendation.
@@ -380,14 +475,23 @@ User: `/roborev-fix 1019 1021`
 Agent:
 1. Skips discovery, fetches job 1019 and 1021 directly
 2. Job 1019 is verdict Fail with 2 findings; job 1021 is verdict Pass — skips 1021, informs user
-3. Triages the 2 findings from job 1019: fixes one, declines the other with a
+3. Runs `roborev kata --from-skill show 1019 --json`, finds the review published
+   as open issue `demo#abc4`, checks it with `kata show`, and claims it with
+   `kata claim`
+4. Triages the 2 findings from job 1019: fixes one, declines the other with a
    one-line reason
-4. Runs `go test ./...` to verify
-5. Records comment and closes review:
+5. Runs `go test ./...` to verify
+6. Renews the claim, runs both Kata `show` commands again, and triages again any
+   finding whose text changed. Then replies in Kata: `--confirm 1` with the test
+   that failed before the fix, and `--refute 2 --reason risk-accepted` with why
+7. Records comment and closes review:
    - Records a heredoc comment for job 1019 with one line per finding: the fixed null check in `foo.go` with the test that now passes, and why the `bar.go` hardening was declined
-   - `roborev job close --from-skill 1019`
-6. Commits the changes per project conventions, or commits before step 5 if repository policy requires a SHA in close comments
-7. Audits job 1019 with `roborev job show --from-skill --job 1019 --json` and verifies `closed=true`
+   - If the comment succeeds, `roborev job close --from-skill 1019`
+8. Commits the changes per project conventions, or commits before step 7 if repository policy requires a SHA in close comments
+9. Audits job 1019 with `roborev job show --from-skill --job 1019 --json` and verifies `closed=true`, or `closed=false` if the comment in step 7 failed
+10. Runs the Kata `show` and checks again, renews the claim, and closes
+    `demo#abc4` with `kata close`; if a check fails or the close is refused,
+    releases it with `kata unassign` and reports it
 
 **Agent Hook job IDs:**
 

@@ -308,6 +308,11 @@ The agent:
 1. Leaves valid out-of-scope reviews open and asks the user
 1. Audits the original review IDs before reporting completion
 
+If a hook published the review with `findings = "comments"`, the agent also
+claims its Kata issue, answers each finding there, and closes the issue when
+nothing is open. See
+[Answers from `/roborev-fix`](../integrations/kata.md#answers-from-roborev-fix).
+
 This is the interactive equivalent of `roborev fix --batch` -- the agent sees
 all findings at once and can make coordinated fixes across related issues.
 

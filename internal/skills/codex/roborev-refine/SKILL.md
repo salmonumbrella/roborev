@@ -154,16 +154,19 @@ before proceeding.
 #### 3c. Commit, then record comment and close review
 
 Commit first per the project's conventions (see AGENTS.md). Only after the
-commit succeeds, record a summary comment on the review and close it:
+commit succeeds, record a summary comment on the review and close it. The block
+closes the review only if the comment succeeds:
 
 ```bash
-IFS= read -r -d '' comment <<'ROBOREV_COMMENT' || true
+IFS= read -r -d '' comment <<'ROBOREV_<random>' || true
 <summary of changes>
-ROBOREV_COMMENT
-roborev job comment --from-skill --commenter roborev-refine --job <job_id> -m "$comment"
-# Only if the comment above succeeded:
-roborev job close --from-skill <job_id>
+ROBOREV_<random>
+# For a review that stays open, leave out "&&" and the close:
+roborev job comment --from-skill --commenter roborev-refine --job <job_id> -m "$comment" && roborev job close --from-skill <job_id>
 ```
+
+Replace `<random>` in both places with new random letters and digits for every
+command, so no line of the text can equal the marker.
 
 For a panel review, `<job_id>` is the synthesis parent; closing it closes the
 review — do not close individual member jobs.
@@ -261,10 +264,11 @@ when available. After the file list (or signal reason when no files are known),
 say: "Change the plan, or split the change into smaller reviewable pieces."
 These signals are heuristics, not proof of non-convergence. Save the advisory
 on the newly failed review with commenter `roborev-refine`, using the safe
-heredoc pattern above. Warn if the comment fails. Advise even on the final
-permitted iteration. Continue by default; each signal fires once per streak,
-so a later independent signal can advise again. With `--stop-on-stall`, stop
-before another fix and leave this review open, even if saving the comment failed.
+heredoc pattern above without the close. Warn if the comment fails. Advise even
+on the final permitted iteration. Continue by default; each signal fires once
+per streak, so a later independent signal can advise again. With
+`--stop-on-stall`, stop before another fix and leave this review open, even if
+saving the comment failed.
 
 - If the explicit full-scope review **passed**: inform the user and stop. The
   branch or requested commit range is clean.
