@@ -154,24 +154,24 @@ ROBOREV_<random>
 roborev kata --from-skill comment <job_id> --teammate roborev-fix --confirm <n> -m "$reply"
 ```
 
-Replace `<random>` in both places with new random letters and digits for every
-command, so no line of the text can equal the marker.
+Replace `<random>` in both places with new random letters and digits per command, so no
+line of text can equal the marker.
 
-A finding fixed since the reviewed commit takes `--confirm`, naming what fixed it,
-even if triage calls it Invalid. A reply is live unless a `supersede` reply from the
-same `author` and `teammate` targets it. A finding's answer is a live `roborev-fix`
-reply whose `reply_to_uid` is the root's `uid`, not a reply to another reply. If it has
-the same kind and refute reason, write nothing. To change it, send why with
-`--supersede '<reply_handle>'`, then the new reply. If `show` lists a superseded
-`roborev-fix` reply of the same kind on that root, from this run or an earlier one, add
-`--force` and word yours differently. Rerun a failed reply once; if it fails again,
-report it.
+A finding fixed since the reviewed commit takes `--confirm`, naming what fixed it, even
+if triage calls it Invalid. A reply or comment is live until withdrawn: a `roborev-fix`
+reply by any `supersede` targeting it, anyone else's only by one from its own `author`
+and `teammate`. A finding's answer is a live `roborev-fix` reply whose `reply_to_uid` is
+the root's `uid`. If it has the same kind and refute reason, write nothing. To change
+it, send why with `--supersede '<reply_handle>'`, then the new reply. If the root has a
+superseded `roborev-fix` reply of the same kind, even one this run superseded, add
+`--force` and word yours differently. Rerun a failed reply once; report a second
+failure.
 
 **After the job audit,** run `show` again. Do not close while a live reply at any depth
 or a live general comment, even a refuted one, disputes your answer about a finding or
-asks not to close. Judge each by what it says, not by its kind. Close only if the job
-is closed, every root has a confirm or refute answer, and every fix is committed and
-not in an open, unmerged PR:
+asks not to close. Judge each by what it says, not its kind. Close only if the job is
+closed, every root has a confirm or refute answer, and every fix is committed and not
+only in an unmerged PR:
 
 ```bash
 IFS= read -r -d '' message <<'ROBOREV_<random>' || true
@@ -180,15 +180,15 @@ ROBOREV_<random>
 kata close '<project>#<issue_short_id>' --done --confirmed '<root_handle>' --commit '<sha>' -m "$message"
 ```
 
-Repeat `--confirmed` per confirmed root; omit `--commit` if you made no commit. If
-all roots are refuted, replace those three flags with `--wontfix` and a
-`--refuted '<root_handle>'` per root, and write 60+ characters. If the close is
-refused and a root you cite has `edited` set in `show`, replace that root's answer as
-described for changing one, even with the same kind and reason, and close once more.
-If you cannot close, run
+Repeat `--confirmed` per confirmed root; omit `--commit` if you made no commit. If all
+roots are refuted, replace those three flags with `--wontfix` and a
+`--refuted '<root_handle>'` per root, and write 60+ characters. If the close is refused
+and `show` marks a cited root `edited`, replace its answer as above, even with the same
+kind and reason. Repeat `show` and the checks above before closing once more. If
+you cannot close, run
 `kata unassign '<project>#<issue_short_id>' --expect-owner '<issue.owner>'` to release
 your claim, and report what is open. Before each close or unassign, renew or claim
-again by the rule in step 2; if refused, leave the issue alone and report it.
+again as in step 2; if refused, leave the issue alone and report it.
 
 ## IMPORTANT
 
