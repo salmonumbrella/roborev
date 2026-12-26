@@ -182,9 +182,9 @@ kata close '<project>#<issue_short_id>' --done --confirmed '<root_handle>' --com
 
 Repeat `--confirmed` per confirmed root; omit `--commit` if you made no commit. If all
 roots are refuted, replace those three flags with `--wontfix` and a
-`--refuted '<root_handle>'` per root, and write 60+ characters. If refused, repeat
-`show` and the checks. Only if they pass and a root is `edited`, replace its answer as
-above, even with the same kind and reason, repeat both, and retry once. If still open,
+`--refuted '<root_handle>'` per root, and write 60+ characters. If refused, redo step
+1, `show` and the checks. Only if all pass with `reply.target_edited` on a cited root's
+answer, replace it, even if the same kind, redo all and retry once. If still open,
 release it with `kata unassign '<project>#<issue_short_id>' --expect-owner '<issue.owner>'`
 and report it. Before each close or unassign, renew or claim again as in step 2; if
 refused, leave the issue alone and report it.
