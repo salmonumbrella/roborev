@@ -41,6 +41,8 @@ export * from "./cancelJobOutputBody";
 export * from "./cancelJobRequest";
 export * from "./candidate";
 export * from "./candidateLink";
+export * from "./checklistStep";
+export * from "./checklistVerdict";
 export * from "./cIPRSummary";
 export * from "./cISummary";
 export * from "./cISummaryOutcomes";

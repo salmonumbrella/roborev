@@ -212,7 +212,7 @@ func (s *Server) humaKataComment(ctx context.Context, in *KataCommentInput) (*Ka
 	workdir := strings.TrimSpace(req.Workdir)
 	var reviewID uuid.UUID
 	var findingCount int
-	var shown *gen.ShowIssueResponseBody
+	var shown *kata.IssueThread
 	var projectName string
 
 	if hasJob {
@@ -270,7 +270,7 @@ func postKataReply(
 	ctx context.Context,
 	apiClient *kata.APIClient,
 	kataCfg config.KataIntegrationConfig,
-	shown *gen.ShowIssueResponseBody,
+	shown *kata.IssueThread,
 	projectName string,
 	reviewID uuid.UUID,
 	findingCount int,
@@ -283,11 +283,24 @@ func postKataReply(
 ) (daemonapi.KataCommentResponse, error) {
 	// Let Kata check idempotency receipts before enforcing open-issue status so
 	// retries of an already-committed reply succeed even if the issue closed.
+	// Checklist selectors are resolved by Kata at write time, including the
+	// current result's identity. Do not resolve them against a stale local copy
+	// or let them fall through to numbered finding or comment lookup.
+	targetUID := targetRef
+	checklistTarget := strings.HasPrefix(targetRef, "checklist:")
 	truncated := shown.CommentsTruncated != nil && *shown.CommentsTruncated
 	analysis := kata.AnalyzeThread(reviewID, findingCount, shown.Issue, shown.Comments, truncated)
-	target, err := kata.ResolveReplyTarget(analysis, shown.Comments, targetRef)
-	if err != nil {
-		return daemonapi.KataCommentResponse{}, err
+	if checklistTarget && kind == gen.Reply && (analysis.Policy == config.KataFindingsComments || analysis.Policy == config.KataFindingsSummary) && len(analysis.MissingPositions()) > 0 {
+		// A first checklist reply may create an unmarked root. Do not poison
+		// recovery of missing finding roots; Kata resolves the current item at write time.
+		return daemonapi.KataCommentResponse{}, fmt.Errorf("%w: finish publishing all finding roots before replying to a checklist item", kata.ErrConflict)
+	}
+	if !checklistTarget {
+		target, err := kata.ResolveReplyTarget(analysis, shown.Comments, targetRef)
+		if err != nil {
+			return daemonapi.KataCommentResponse{}, err
+		}
+		targetUID = target.UID
 	}
 	teammate := teammateOverride
 	if teammate == "" {
@@ -297,16 +310,25 @@ func postKataReply(
 		Actor:    new(kata.WriteActor),
 		Teammate: &teammate,
 		Body:     body,
-		ReplyTo:  &target.UID,
+		ReplyTo:  &targetUID,
 		Kind:     &kind,
 	}
 	if force {
 		commentReq.Force = new(true)
 	}
-	key := kata.ReplyIdempotencyKey(shown.Issue.UID, target.UID, teammate, string(kind), body, force)
+	key := kata.ReplyIdempotencyKey(shown.Issue.UID, targetUID, teammate, string(kind), body, force)
 	posted, err := apiClient.CreateComment(ctx, shown.Issue.ProjectID, shown.Issue.UID, commentReq, key)
 	if err != nil {
+		if checklistTarget {
+			return daemonapi.KataCommentResponse{}, fmt.Errorf("checklist comment failed (requires a server supporting checklist item verdicts): %w", err)
+		}
 		return daemonapi.KataCommentResponse{}, err
+	}
+	replyToUID := targetUID
+	if checklistTarget {
+		// A first result has no parent comment; a later verdict refers to the
+		// actual comment selected by Kata, never the mutable checklist selector.
+		replyToUID = events.DerefString(posted.Comment.ReplyToUID)
 	}
 	issueRef := shown.Issue.ShortID
 	if projectName != "" && issueRef != "" {
@@ -321,7 +343,7 @@ func postKataReply(
 		Teammate:   events.DerefString(posted.Comment.Teammate),
 		Kind:       string(kind),
 		Reason:     reason,
-		ReplyToUID: target.UID,
+		ReplyToUID: replyToUID,
 		Changed:    posted.Changed,
 	}, nil
 }
@@ -423,7 +445,7 @@ func (s *Server) publishJobToKata(ctx context.Context, jobID int64, hook config.
 		return nil
 	}
 
-	var shown *gen.ShowIssueResponseBody
+	var shown *kata.IssueThread
 	if localState.IssueUID != "" {
 		shown, err = apiClient.ShowIssueByUID(ctx, localState.IssueUID)
 		if err != nil {
@@ -599,7 +621,7 @@ func (s *Server) readKataIssueDiscussion(ctx context.Context, workdir, ref strin
 
 type reviewIssueLookup struct {
 	localState  storage.KataPublicationState
-	shown       *gen.ShowIssueResponseBody
+	shown       *kata.IssueThread
 	projectName string
 	deletedPin  bool
 }
@@ -692,7 +714,7 @@ func buildDiscussionResponse(
 	jobID int64,
 	review *storage.Review,
 	doc *structuredreview.Document,
-	shown *gen.ShowIssueResponseBody,
+	shown *kata.IssueThread,
 	projectName string,
 	analysis kata.ThreadAnalysis,
 	now time.Time,
@@ -707,6 +729,7 @@ func buildDiscussionResponse(
 		IssueTitle:      shown.Issue.Title,
 		Roots:           analysis.Roots,
 		GeneralComments: analysis.GeneralComments,
+		Checklist:       shown.Checklist,
 		PromptText:      prompt.FormatKataDiscussion(analysis, doc),
 	}
 	if resp.Roots == nil {

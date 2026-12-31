@@ -111,7 +111,7 @@ func kataCommentCmd() *cobra.Command {
 	targets := map[string]*string{}
 	cmd := &cobra.Command{
 		Use:   "comment <job-id|issue>",
-		Short: "Send a typed reply to a published Kata finding or comment",
+		Short: "Send a typed reply to a Kata finding, comment, or checklist item",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			kind, target := "", ""
@@ -194,7 +194,9 @@ func kataCommentCmd() *cobra.Command {
 				fmt.Fprintf(out, "Reason: %s\n", cli.SanitizeLine(*resp.Reason))
 			}
 			fmt.Fprintf(out, "Comment UID: %s\n", cli.SanitizeLine(resp.CommentUID))
-			fmt.Fprintf(out, "Reply to: %s\n", cli.SanitizeLine(resp.ReplyToUID))
+			if resp.ReplyToUID != "" {
+				fmt.Fprintf(out, "Reply to: %s\n", cli.SanitizeLine(resp.ReplyToUID))
+			}
 			author := cli.SanitizeLine(resp.Author)
 			if resp.Teammate != nil && *resp.Teammate != "" {
 				fmt.Fprintf(out, "Author: %s (teammate: %s)\n", author, cli.SanitizeLine(*resp.Teammate))
@@ -207,7 +209,7 @@ func kataCommentCmd() *cobra.Command {
 	for _, k := range []string{"reply", "confirm", "refute", "supersede"} {
 		val := new(string)
 		targets[k] = val
-		cmd.Flags().StringVar(val, k, "", "target finding number, comment UID, or c:<handle>")
+		cmd.Flags().StringVar(val, k, "", "target finding number, comment UID, c:<handle>, or checklist:<item-id>")
 	}
 	cmd.Flags().StringVarP(&message, "message", "m", "", "reply message or evidence")
 	cmd.Flags().StringVar(&reason, "reason", "", "refute reason: false-positive, spurious, or risk-accepted")
@@ -268,6 +270,19 @@ func renderKataDiscussion(out io.Writer, resp *generated.KataDiscussionResponse)
 	}
 	if resp.IssueTitle != nil && *resp.IssueTitle != "" {
 		fmt.Fprintf(out, "Title: %s\n", cli.SanitizeLine(*resp.IssueTitle))
+	}
+	if len(resp.Checklist) > 0 {
+		fmt.Fprintln(out, "\nChecklist:")
+		for _, step := range resp.Checklist {
+			tick := " "
+			if step.Done {
+				tick = "x"
+			}
+			fmt.Fprintf(out, "  [%s] %s %s\n", tick, cli.SanitizeLine(step.ID), cli.SanitizeLine(step.Text))
+			if step.Verdict != nil {
+				fmt.Fprintf(out, "    %s: %s\n", cli.SanitizeLine(step.Verdict.State), cli.SanitizeLine(step.Verdict.Claim))
+			}
+		}
 	}
 	for _, root := range resp.Roots {
 		fmt.Fprintf(out, "\nFinding %d: %s", root.Position+1, cli.SanitizeLine(root.State))

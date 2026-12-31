@@ -120,7 +120,7 @@ type KataCommentRequest struct {
 	JobID    int64   `json:"job_id,omitempty" doc:"Local roborev job ID"`
 	Issue    string  `json:"issue,omitempty" doc:"Explicit Kata issue reference (project#short, short ID, or UID)"`
 	Workdir  string  `json:"workdir,omitempty" doc:"Optional working directory for resolving a bare Kata short ID"`
-	Target   string  `json:"target" doc:"1-based finding number, exact comment UID, or exact c:<handle>"`
+	Target   string  `json:"target" doc:"1-based finding number, exact comment UID, exact c:<handle>, or checklist:<item-id>"`
 	Kind     string  `json:"kind" doc:"Reply kind: reply, confirm, refute, or supersede"`
 	Reason   *string `json:"reason,omitempty" doc:"Optional refute classification: false-positive, spurious, or risk-accepted"`
 	Teammate string  `json:"teammate,omitempty" doc:"Optional teammate handle overriding [integrations.kata].teammate"`
@@ -137,27 +137,28 @@ type KataCommentResponse struct {
 	Teammate   string `json:"teammate,omitempty"`
 	Kind       string `json:"kind"`
 	Reason     string `json:"reason,omitempty"`
-	ReplyToUID string `json:"reply_to_uid"`
+	ReplyToUID string `json:"reply_to_uid" doc:"Concrete parent comment UID, empty for the first checklist result"`
 	Changed    bool   `json:"changed"`
 }
 
 // KataDiscussionResponse is the response payload for GET /api/kata/discussion
 // and POST /api/kata/publish.
 type KataDiscussionResponse struct {
-	State           string              `json:"state"` // not_published, partial, complete, deleted, issue
-	Expired         bool                `json:"expired,omitempty"`
-	Policy          string              `json:"policy,omitempty"`
-	JobID           int64               `json:"job_id,omitempty"`
-	ReviewUUID      *uuid.UUID          `json:"review_uuid,omitempty"`
-	Project         string              `json:"project,omitempty"`
-	IssueUID        string              `json:"issue_uid,omitempty"`
-	IssueShortID    string              `json:"issue_short_id,omitempty"`
-	IssueStatus     string              `json:"issue_status,omitempty"`
-	IssueTitle      string              `json:"issue_title,omitempty"`
-	Roots           []kata.FindingRoot  `json:"roots"`
-	GeneralComments []kata.FindingReply `json:"general_comments,omitempty"`
-	Message         string              `json:"message,omitempty"`
-	PromptText      string              `json:"prompt_text,omitempty"`
+	State           string               `json:"state"` // not_published, partial, complete, deleted, issue
+	Expired         bool                 `json:"expired,omitempty"`
+	Policy          string               `json:"policy,omitempty"`
+	JobID           int64                `json:"job_id,omitempty"`
+	ReviewUUID      *uuid.UUID           `json:"review_uuid,omitempty"`
+	Project         string               `json:"project,omitempty"`
+	IssueUID        string               `json:"issue_uid,omitempty"`
+	IssueShortID    string               `json:"issue_short_id,omitempty"`
+	IssueStatus     string               `json:"issue_status,omitempty"`
+	IssueTitle      string               `json:"issue_title,omitempty"`
+	Roots           []kata.FindingRoot   `json:"roots"`
+	GeneralComments []kata.FindingReply  `json:"general_comments,omitempty"`
+	Checklist       []kata.ChecklistStep `json:"checklist,omitempty"`
+	Message         string               `json:"message,omitempty"`
+	PromptText      string               `json:"prompt_text,omitempty"`
 }
 
 type KataPublishRequest struct {

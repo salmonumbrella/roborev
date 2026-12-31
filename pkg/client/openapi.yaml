@@ -920,6 +920,46 @@ components:
         - type
         - to_ref
       type: object
+    ChecklistStep:
+      additionalProperties: false
+      properties:
+        done:
+          type: boolean
+        id:
+          type: string
+        text:
+          type: string
+        verdict:
+          $ref: "#/components/schemas/ChecklistVerdict"
+      required:
+        - id
+        - text
+        - done
+      type: object
+    ChecklistVerdict:
+      additionalProperties: false
+      properties:
+        claim:
+          type: string
+        confirmations:
+          items:
+            type: string
+          type: array
+        item_id:
+          type: string
+        refutations:
+          items:
+            type: string
+          type: array
+        state:
+          type: string
+      required:
+        - item_id
+        - claim
+        - state
+        - confirmations
+        - refutations
+      type: object
     CleanJobLogsInputBody:
       additionalProperties: false
       properties:
@@ -3509,7 +3549,7 @@ components:
           description: "Optional refute classification: false-positive, spurious, or risk-accepted"
           type: string
         target:
-          description: 1-based finding number, exact comment UID, or exact c:<handle>
+          description: 1-based finding number, exact comment UID, exact c:<handle>, or checklist:<item-id>
           type: string
         teammate:
           description: Optional teammate handle overriding [integrations.kata].teammate
@@ -3549,6 +3589,7 @@ components:
         reason:
           type: string
         reply_to_uid:
+          description: Concrete parent comment UID, empty for the first checklist result
           type: string
         teammate:
           type: string
@@ -3570,6 +3611,10 @@ components:
           format: uri
           readOnly: true
           type: string
+        checklist:
+          items:
+            $ref: "#/components/schemas/ChecklistStep"
+          type: array
         expired:
           type: boolean
         general_comments:

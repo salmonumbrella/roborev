@@ -815,6 +815,46 @@ func (c CandidateLink) Validate() error {
 	return runtime.ConvertValidatorError(typesValidator.Struct(c))
 }
 
+type ChecklistStep struct {
+	Done    bool              `json:"done"`
+	ID      string            `json:"id" validate:"required"`
+	Text    string            `json:"text" validate:"required"`
+	Verdict *ChecklistVerdict `json:"verdict,omitempty"`
+}
+
+func (c ChecklistStep) Validate() error {
+	var errors runtime.ValidationErrors
+	if err := typesValidator.Var(c.ID, "required"); err != nil {
+		errors = errors.Append("ID", err)
+	}
+	if err := typesValidator.Var(c.Text, "required"); err != nil {
+		errors = errors.Append("Text", err)
+	}
+	if c.Verdict != nil {
+		if v, ok := any(c.Verdict).(runtime.Validator); ok {
+			if err := v.Validate(); err != nil {
+				errors = errors.Append("Verdict", err)
+			}
+		}
+	}
+	if len(errors) == 0 {
+		return nil
+	}
+	return errors
+}
+
+type ChecklistVerdict struct {
+	Claim         string   `json:"claim" validate:"required"`
+	Confirmations []string `json:"confirmations" validate:"required"`
+	ItemID        string   `json:"item_id" validate:"required"`
+	Refutations   []string `json:"refutations" validate:"required"`
+	State         string   `json:"state" validate:"required"`
+}
+
+func (c ChecklistVerdict) Validate() error {
+	return runtime.ConvertValidatorError(typesValidator.Struct(c))
+}
+
 type CleanJobLogsInputBody struct {
 	// Schema A URL to the JSON Schema for this object.
 	Schema *string `json:"$schema,omitempty"`
@@ -3279,7 +3319,7 @@ type KataCommentRequest struct {
 	// Reason Optional refute classification: false-positive, spurious, or risk-accepted
 	Reason *string `json:"reason,omitempty"`
 
-	// Target 1-based finding number, exact comment UID, or exact c:<handle>
+	// Target 1-based finding number, exact comment UID, exact c:<handle>, or checklist:<item-id>
 	Target string `json:"target" validate:"required"`
 
 	// Teammate Optional teammate handle overriding [integrations.kata].teammate
@@ -3304,6 +3344,8 @@ type KataCommentResponse struct {
 	Kind       string  `json:"kind" validate:"required"`
 	Project    *string `json:"project,omitempty"`
 	Reason     *string `json:"reason,omitempty"`
+
+	// ReplyToUID Concrete parent comment UID, empty for the first checklist result
 	ReplyToUID string  `json:"reply_to_uid" validate:"required"`
 	Teammate   *string `json:"teammate,omitempty"`
 }
@@ -3314,25 +3356,33 @@ func (k KataCommentResponse) Validate() error {
 
 type KataDiscussionResponse struct {
 	// Schema A URL to the JSON Schema for this object.
-	Schema          *string        `json:"$schema,omitempty"`
-	Expired         *bool          `json:"expired,omitempty"`
-	GeneralComments []FindingReply `json:"general_comments,omitempty"`
-	IssueShortID    *string        `json:"issue_short_id,omitempty"`
-	IssueStatus     *string        `json:"issue_status,omitempty"`
-	IssueTitle      *string        `json:"issue_title,omitempty"`
-	IssueUID        *string        `json:"issue_uid,omitempty"`
-	JobID           *int64         `json:"job_id,omitempty"`
-	Message         *string        `json:"message,omitempty"`
-	Policy          *string        `json:"policy,omitempty"`
-	Project         *string        `json:"project,omitempty"`
-	PromptText      *string        `json:"prompt_text,omitempty"`
-	ReviewUUID      *uuid.UUID     `json:"review_uuid,omitempty"`
-	Roots           []FindingRoot  `json:"roots" validate:"required"`
-	State           string         `json:"state" validate:"required"`
+	Schema          *string         `json:"$schema,omitempty"`
+	Checklist       []ChecklistStep `json:"checklist,omitempty"`
+	Expired         *bool           `json:"expired,omitempty"`
+	GeneralComments []FindingReply  `json:"general_comments,omitempty"`
+	IssueShortID    *string         `json:"issue_short_id,omitempty"`
+	IssueStatus     *string         `json:"issue_status,omitempty"`
+	IssueTitle      *string         `json:"issue_title,omitempty"`
+	IssueUID        *string         `json:"issue_uid,omitempty"`
+	JobID           *int64          `json:"job_id,omitempty"`
+	Message         *string         `json:"message,omitempty"`
+	Policy          *string         `json:"policy,omitempty"`
+	Project         *string         `json:"project,omitempty"`
+	PromptText      *string         `json:"prompt_text,omitempty"`
+	ReviewUUID      *uuid.UUID      `json:"review_uuid,omitempty"`
+	Roots           []FindingRoot   `json:"roots" validate:"required"`
+	State           string          `json:"state" validate:"required"`
 }
 
 func (k KataDiscussionResponse) Validate() error {
 	var errors runtime.ValidationErrors
+	for i, item := range k.Checklist {
+		if v, ok := any(item).(runtime.Validator); ok {
+			if err := v.Validate(); err != nil {
+				errors = errors.Append(fmt.Sprintf("Checklist[%d]", i), err)
+			}
+		}
+	}
 	for i, item := range k.GeneralComments {
 		if v, ok := any(item).(runtime.Validator); ok {
 			if err := v.Validate(); err != nil {

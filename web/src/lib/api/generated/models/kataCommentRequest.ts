@@ -17,7 +17,7 @@ export interface KataCommentRequest {
   kind: string;
   /** Optional refute classification: false-positive, spurious, or risk-accepted */
   reason?: string;
-  /** 1-based finding number, exact comment UID, or exact c:<handle> */
+  /** 1-based finding number, exact comment UID, exact c:<handle>, or checklist:<item-id> */
   target: string;
   /** Optional teammate handle overriding [integrations.kata].teammate */
   teammate?: string;
