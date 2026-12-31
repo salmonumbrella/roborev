@@ -13,6 +13,7 @@ export interface KataCommentResponse {
   kind: string;
   project?: string;
   reason?: string;
+  /** Concrete parent comment UID, empty for the first checklist result */
   reply_to_uid: string;
   teammate?: string;
 }

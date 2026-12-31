@@ -184,11 +184,11 @@ func (c *APIClient) FindReviewIssue(ctx context.Context, reviewUUID uuid.UUID) (
 }
 
 // ShowIssueByUID fetches an issue and all its comments across projects by UID.
-func (c *APIClient) ShowIssueByUID(ctx context.Context, uid string) (*gen.ShowIssueResponseBody, error) {
+func (c *APIClient) ShowIssueByUID(ctx context.Context, uid string) (*IssueThread, error) {
 	if err := validatePathSegment(uid); err != nil {
 		return nil, err
 	}
-	var resp gen.ShowIssueResponseBody
+	var resp IssueThread
 	if _, err := c.tr.do(ctx, http.MethodGet, "/api/v1/issues/"+uid, nil, nil, nil, &resp, http.StatusOK); err != nil {
 		return nil, err
 	}
@@ -212,7 +212,7 @@ func (c *APIClient) ProjectName(ctx context.Context, projectID int64) (string, e
 
 // ShowIssueThread resolves an explicit issue ref ("project#short", bound short
 // ID, or UID) and returns its full issue + comments along with its project name.
-func (c *APIClient) ShowIssueThread(ctx context.Context, ref string) (*gen.ShowIssueResponseBody, string, error) {
+func (c *APIClient) ShowIssueThread(ctx context.Context, ref string) (*IssueThread, string, error) {
 	project, id, err := splitRef(ref)
 	if err != nil {
 		return nil, "", err
@@ -264,8 +264,8 @@ func (c *APIClient) ShowIssueThread(ctx context.Context, ref string) (*gen.ShowI
 	return shown, name, nil
 }
 
-func (c *APIClient) showProjectIssue(ctx context.Context, projectID int64, projectName, id string) (*gen.ShowIssueResponseBody, string, error) {
-	var shown gen.ShowIssueResponseBody
+func (c *APIClient) showProjectIssue(ctx context.Context, projectID int64, projectName, id string) (*IssueThread, string, error) {
+	var shown IssueThread
 	if _, err := c.tr.do(ctx, http.MethodGet, projectPath(projectID)+"/issues/"+id, nil, nil, nil, &shown, http.StatusOK); err != nil {
 		return nil, "", err
 	}

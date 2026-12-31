@@ -46,6 +46,7 @@ func TestKataShowSanitizesTerminalOutputAndSupportsJSON(t *testing.T) {
 				IssueShortID: "n001",
 				IssueStatus:  "open",
 				IssueTitle:   "Review findings\x1b[31mred\x1b[0m",
+				Checklist:    []kata.ChecklistStep{{ID: "01ARZ3NDEKTSV4RRFFQ69G5FAV", Text: "Retry\x1b[2J", Done: true, Verdict: &kata.ChecklistVerdict{ItemID: "01ARZ3NDEKTSV4RRFFQ69G5FAV", Claim: "c:000004", State: "confirmed", Confirmations: []string{"c:000005"}, Refutations: []string{}}}},
 				Roots: []kata.FindingRoot{{
 					Position: 0,
 					State:    "complete",
@@ -100,6 +101,12 @@ func TestKataShowSanitizesTerminalOutputAndSupportsJSON(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(jsonOut), &decoded))
 	assert.Equal(t, "complete", decoded.State)
 	assert.Equal(t, int64(42), decoded.JobID)
+	require.Len(t, decoded.Checklist, 1)
+	assert.True(t, decoded.Checklist[0].Done)
+	require.NotNil(t, decoded.Checklist[0].Verdict)
+	assert.Equal(t, "confirmed", decoded.Checklist[0].Verdict.State)
+	assert.Contains(t, stdout, "[x] 01ARZ3NDEKTSV4RRFFQ69G5FAV Retry")
+	assert.Contains(t, stdout, "confirmed: c:000004")
 }
 
 func TestKataCreateAndIncompleteError(t *testing.T) {
@@ -185,6 +192,16 @@ func TestKataCommentSendsTypedReplyAndValidatesFlags(t *testing.T) {
 	assert.Contains(t, stdout, "Posted refute on reviews#n001")
 	assert.Contains(t, stdout, "Author: ci-bot (teammate: roborev)")
 
+	// Preserve the checklist selector for all four verdict flags. The daemon
+	// forwards it to Kata rather than converting it into a finding number.
+	const checklist = "checklist:01ARZ3NDEKTSV4RRFFQ69G5FAV"
+	for _, kind := range []string{"reply", "confirm", "refute", "supersede"} {
+		_, _, err = executeKataCmd(t, "comment", "reviews#n001", "--issue", "--"+kind, checklist, "-m", evidence)
+		require.NoError(t, err)
+		assert.Equal(t, "reviews#n001", got.Issue)
+		assert.Equal(t, checklist, got.Target)
+		assert.Equal(t, kind, got.Kind)
+	}
 	// Reject missing kind flag, multiple kind flags, and invalid --reason combinations before contacting daemon.
 	_, _, err = executeKataCmd(t, "comment", "42", "-m", "hello")
 	require.Error(t, err)

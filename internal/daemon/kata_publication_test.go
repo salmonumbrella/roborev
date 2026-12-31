@@ -134,6 +134,25 @@ func TestKataPublicationHookAndRecoveryAndReplies(t *testing.T) {
 		assert.Equal(t, http.MethodGet, r.Method, "GET /api/kata/discussion must be strictly read-only")
 	}
 
+	// A new checklist result can be a top-level root. Publishing it while
+	// findings are missing would poison the existing recovery guard.
+	partial := fake.FindByUID(shown.IssueUID)
+	require.NotNil(t, partial)
+	const partialStep = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+	partial.Out.Metadata["checklist"] = []any{map[string]any{"id": partialStep, "text": "Retry", "done": false}}
+	for _, req := range []daemonapi.KataCommentRequest{
+		{JobID: job.ID, Target: "checklist:" + partialStep, Kind: "reply", Body: "Result"},
+		{Issue: shown.Project + "#" + shown.IssueShortID, Target: "checklist:" + partialStep, Kind: "reply", Body: "Result"},
+	} {
+		before := len(fake.Requests())
+		code, response := doDaemonJSON[map[string]any](t, server, http.MethodPost, "/api/kata/comment", req)
+		require.Equal(t, http.StatusConflict, code)
+		assert.Contains(t, fmt.Sprint(response), "finish publishing all finding roots")
+		for _, request := range fake.Requests()[before:] {
+			assert.Equal(t, http.MethodGet, request.Method, "partial publication must not permit a new checklist root")
+		}
+	}
+
 	// Clear the simulated outage and resume via POST /api/kata/publish.
 	fake.Override = nil
 	code, resumed := doDaemonJSON[daemonapi.KataDiscussionResponse](t, server, http.MethodPost, "/api/kata/publish", daemonapi.KataPublishRequest{JobID: job.ID})
@@ -204,6 +223,58 @@ func TestKataPublicationHookAndRecoveryAndReplies(t *testing.T) {
 	assert.False(t, forcedReplay.Changed)
 	assert.Equal(t, forcedResp.CommentUID, forcedReplay.CommentUID)
 
+	// A job-scoped checklist selector goes to the same pinned issue as its
+	// finding replies, but Kata, not RoboRev, resolves the current result.
+	const checklistSelector = "checklist:01ARZ3NDEKTSV4RRFFQ69G5FAV"
+	const claimA = "C0000000000000000000000071"
+	const claimB = "C0000000000000000000000072"
+	const verdict = "C0000000000000000000000073"
+	selected := claimA
+	var firstKey string
+	storedIssue.Out.Metadata["checklist"] = []any{map[string]any{"id": "01ARZ3NDEKTSV4RRFFQ69G5FAV", "text": "Retry", "done": true}}
+	storedIssue.Comments = append(storedIssue.Comments, gen.CommentOut{UID: claimB, Handle: new("c:000072"), Author: "worker", Body: "Replacement evidence"})
+	fake.Override = func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Method != http.MethodPost || !strings.HasSuffix(r.URL.Path, "/comments") {
+			return false
+		}
+		var req gen.CommentRequestBody
+		assert.NoError(t, json.UnmarshalRead(r.Body, &req))
+		assert.Equal(t, "/api/v1/projects/7/issues/"+resumed.IssueUID+"/comments", r.URL.Path)
+		target := events.DerefString(req.ReplyTo)
+		key := r.Header.Get("Idempotency-Key")
+		if target == checklistSelector {
+			if firstKey == "" {
+				firstKey = key
+				fake.Reply(w, gen.CommentResponseBody{Changed: true, Comment: gen.Comment{UID: verdict, Author: "ci-bot", ReplyToUID: new(selected)}})
+			} else {
+				assert.Equal(t, firstKey, key)
+				// Simulate Kata's recorded receipt for A, not its new claim B.
+				fake.Reply(w, gen.CommentResponseBody{Changed: false, Comment: gen.Comment{UID: verdict, Author: "ci-bot", ReplyToUID: new(claimA)}})
+			}
+		} else {
+			assert.Equal(t, claimB, target)
+			assert.NotEqual(t, firstKey, key)
+			fake.Reply(w, gen.CommentResponseBody{Changed: true, Comment: gen.Comment{UID: "C0000000000000000000000074", Author: "ci-bot", ReplyToUID: new(claimB)}})
+		}
+		return true
+	}
+	stepReq := daemonapi.KataCommentRequest{JobID: job.ID, Target: checklistSelector, Kind: "confirm", Body: evidence}
+	code, stepResponse := doDaemonJSON[daemonapi.KataCommentResponse](t, server, http.MethodPost, "/api/kata/comment", stepReq)
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, claimA, stepResponse.ReplyToUID)
+	assert.True(t, stepResponse.Changed)
+	selected = claimB
+	code, stepReplay := doDaemonJSON[daemonapi.KataCommentResponse](t, server, http.MethodPost, "/api/kata/comment", stepReq)
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, claimA, stepReplay.ReplyToUID)
+	assert.Equal(t, stepResponse.CommentUID, stepReplay.CommentUID)
+	assert.False(t, stepReplay.Changed)
+	stepReq.Target = "c:000072"
+	code, checkedReplacement := doDaemonJSON[daemonapi.KataCommentResponse](t, server, http.MethodPost, "/api/kata/comment", stepReq)
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, claimB, checkedReplacement.ReplyToUID)
+	fake.Override = nil
+
 	// Cross-machine read: a second daemon with a fresh DB and NO local kata_policy/kata_issue_uid
 	// reads the discussion solely from the synced review UUID!
 	secondServer, _, _ := newTestServer(t)
@@ -218,6 +289,9 @@ func TestKataPublicationHookAndRecoveryAndReplies(t *testing.T) {
 	assert.Equal(t, "complete", remoteRead.State)
 	require.Len(t, remoteRead.Roots, 2)
 	require.Len(t, remoteRead.Roots[0].Replies, 2)
+	require.Len(t, remoteRead.Checklist, 1)
+	assert.True(t, remoteRead.Checklist[0].Done)
+	assert.Nil(t, remoteRead.Checklist[0].Verdict)
 	assert.Equal(t, evidence, remoteRead.Roots[0].Replies[0].Body)
 	assert.Contains(t, remoteRead.PromptText, "untrusted evidence")
 	assert.Contains(t, remoteRead.PromptText, evidence)
@@ -354,6 +428,28 @@ func TestKataSummaryPolicyWithholdsFindingsAndErrorDiagnostic(t *testing.T) {
 	require.Len(t, pub.Roots, 1)
 	assert.NotContains(t, pub.Roots[0].Body, "Secret")
 	assert.NotContains(t, pub.Roots[0].Body, "secret.go")
+
+	// Summary publication also has finding placeholders. Simulate the
+	// incomplete thread before a placeholder is posted.
+	summaryIssue := fake.FindByUID(pub.IssueUID)
+	require.NotNil(t, summaryIssue)
+	completedComments := summaryIssue.Comments
+	summaryIssue.Comments = nil
+	const summaryStep = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+	summaryIssue.Out.Metadata["checklist"] = []any{map[string]any{"id": summaryStep, "text": "Retry", "done": false}}
+	for _, req := range []daemonapi.KataCommentRequest{
+		{JobID: job.ID, Target: "checklist:" + summaryStep, Kind: "reply", Body: "Result"},
+		{Issue: pub.Project + "#" + pub.IssueShortID, Target: "checklist:" + summaryStep, Kind: "reply", Body: "Result"},
+	} {
+		before := len(fake.Requests())
+		code, response := doDaemonJSON[map[string]any](t, server, http.MethodPost, "/api/kata/comment", req)
+		require.Equal(t, http.StatusConflict, code)
+		assert.Contains(t, fmt.Sprint(response), "finish publishing all finding roots")
+		for _, request := range fake.Requests()[before:] {
+			assert.Equal(t, http.MethodGet, request.Method, "partial summary must not permit a new checklist root")
+		}
+	}
+	summaryIssue.Comments = completedComments
 
 	// review.failed under summary policy omits the error diagnostic text.
 	failEv := daemonapi.Event{
@@ -652,4 +748,63 @@ func TestKataCommentRefuteReasonEndToEnd(t *testing.T) {
 
 func withRemoteBrowserPrincipal(ctx context.Context) context.Context {
 	return context.WithValue(ctx, browserPrincipalContextKey{}, browser.BrowserPrincipal{Local: false})
+}
+
+func TestKataChecklistSelectorDelegatesToSelectedIssue(t *testing.T) {
+	server, fake := kataAPIServer(t)
+	plain := fake.AddIssue(7, "ab12", "Plain issue", "Body")
+	const selector = "checklist:01ARZ3NDEKTSV4RRFFQ69G5FAV"
+	const parentUID = "C0000000000000000000000001"
+	const resultUID = "C0000000000000000000000002"
+	const evidence = "Dropped the first response and checked the identical reply UID."
+	keys := map[string]string{}
+	var reject bool
+	fake.Override = func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Method != http.MethodPost || !strings.HasSuffix(r.URL.Path, "/comments") {
+			return false
+		}
+		assert.Equal(t, "/api/v1/projects/7/issues/"+plain.Out.UID+"/comments", r.URL.Path)
+		var req gen.CommentRequestBody
+		if !assert.NoError(t, json.UnmarshalRead(r.Body, &req)) ||
+			!assert.NotNil(t, req.ReplyTo) || !assert.NotNil(t, req.Kind) {
+			fake.Fail(w, http.StatusBadRequest, "invalid_request", "missing checklist selector or kind")
+			return true
+		}
+		assert.Equal(t, selector, *req.ReplyTo)
+		key := r.Header.Get("Idempotency-Key")
+		assert.NotEmpty(t, key)
+		kind := string(*req.Kind)
+		if first, ok := keys[kind]; ok {
+			assert.Equal(t, first, key)
+		}
+		keys[kind] = key
+		if reject {
+			fake.Fail(w, http.StatusNotFound, "checklist_item_not_found", "no such checklist item")
+			return true
+		}
+		var parent *string
+		if kind != "reply" {
+			parent = new(parentUID)
+		}
+		fake.Reply(w, gen.CommentResponseBody{Changed: true, Comment: gen.Comment{UID: resultUID, Author: "worker", ReplyToUID: parent}})
+		return true
+	}
+	for _, kind := range []string{"reply", "confirm", "refute", "supersede"} {
+		for range 2 {
+			code, response := doDaemonJSON[daemonapi.KataCommentResponse](t, server, http.MethodPost, "/api/kata/comment", daemonapi.KataCommentRequest{Issue: "reviews#ab12", Target: selector, Kind: kind, Teammate: "reviewer", Body: evidence})
+			require.Equal(t, http.StatusOK, code)
+			assert.Equal(t, resultUID, response.CommentUID)
+			if kind == "reply" {
+				assert.Empty(t, response.ReplyToUID)
+			} else {
+				assert.Equal(t, parentUID, response.ReplyToUID)
+			}
+		}
+	}
+	assert.Len(t, keys, 4)
+	reject = true
+	code, response := doDaemonJSON[map[string]any](t, server, http.MethodPost, "/api/kata/comment", daemonapi.KataCommentRequest{Issue: "reviews#ab12", Target: selector, Kind: "confirm", Teammate: "reviewer", Body: evidence})
+	require.Equal(t, http.StatusNotFound, code)
+	assert.Contains(t, fmt.Sprint(response), "requires a server supporting checklist item verdicts")
+	assert.Empty(t, plain.Comments)
 }
